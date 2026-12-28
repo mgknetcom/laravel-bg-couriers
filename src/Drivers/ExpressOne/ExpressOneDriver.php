@@ -271,7 +271,7 @@ class ExpressOneDriver extends AbstractDriver
     {
         $this->throwForTransport($response);
 
-        $json = self::assoc($response->json());
+        $json = self::assoc($this->decode($response));
         $message = self::str($json['message'] ?? null);
         $data = $json['data'] ?? null;
 

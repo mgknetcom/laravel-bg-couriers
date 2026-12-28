@@ -312,7 +312,7 @@ class SpeedyDriver extends AbstractDriver
     {
         $this->throwForTransport($response);
 
-        $json = self::assoc($response->json());
+        $json = self::assoc($this->decode($response));
 
         $this->throwIfError(self::assoc($json['error'] ?? null), $response->status());
 

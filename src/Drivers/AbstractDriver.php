@@ -382,6 +382,32 @@ abstract class AbstractDriver implements Courier, SyncsLists
     }
 
     /**
+     * The JSON of an answer. An empty body is null; a body that is not JSON (a maintenance or proxy
+     * page) is an error, so it is never read as "no data".
+     */
+    protected function decode(Response $response): mixed
+    {
+        $body = trim($response->body());
+
+        if ($body === '') {
+            return null;
+        }
+
+        $data = json_decode($body, true);
+
+        if ($data === null && json_last_error() !== JSON_ERROR_NONE) {
+            throw new CourierUnavailable(
+                $this->name(),
+                'The courier answered with something that is not JSON (HTTP '.$response->status().').',
+                $response->status(),
+                outcomeUnknown: $this->writing,
+            );
+        }
+
+        return $data;
+    }
+
+    /**
      * Throws for answers that are not about the data: 5xx and, when asked, 401 and 403.
      */
     protected function throwForTransport(Response $response, bool $authStatuses = true): void

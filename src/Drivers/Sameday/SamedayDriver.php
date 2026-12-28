@@ -179,7 +179,9 @@ class SamedayDriver extends AbstractDriver
             ->accept('application/pdf')
             ->get('api/awb/download/'.rawurlencode($trackingNumber).'/'.$size));
 
-        $this->handle($response);
+        if (! $response->successful()) {
+            $this->handle($response);
+        }
 
         return new Label($this->name(), $trackingNumber, $response->body());
     }
@@ -455,12 +457,12 @@ class SamedayDriver extends AbstractDriver
     private function handle(Response $response): array
     {
         if ($response->successful()) {
-            return self::assoc($response->json());
+            return self::assoc($this->decode($response));
         }
 
         $this->throwForTransport($response);
 
-        $json = self::assoc($response->json());
+        $json = self::assoc($this->decode($response));
         $errors = $this->fieldErrors(self::assoc($json['errors'] ?? []));
         $message = self::str($json['message'] ?? null) ?? 'Sameday rejected the request (HTTP '.$response->status().').';
 

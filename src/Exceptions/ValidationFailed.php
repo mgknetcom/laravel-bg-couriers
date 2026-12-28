@@ -27,7 +27,14 @@ class ValidationFailed extends CourierException
         ?string $courierCode = null,
         ?Throwable $previous = null,
     ) {
-        $this->errors = array_map(Redactor::text(...), $errors);
+        $redacted = [];
+
+        // Keys too: some couriers name the field with the value that was wrong.
+        foreach ($errors as $field => $error) {
+            $redacted[is_string($field) ? Redactor::text($field) : $field] = Redactor::text($error);
+        }
+
+        $this->errors = $redacted;
 
         parent::__construct($courier, $message, $status, $courierCode, $previous);
     }

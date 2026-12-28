@@ -255,7 +255,7 @@ class EvropatDriver extends AbstractDriver
     {
         $this->throwForTransport($response);
 
-        $json = self::assoc($response->json());
+        $json = self::assoc($this->decode($response));
         $code = self::str($json['error'] ?? null);
 
         if ($code === null) {

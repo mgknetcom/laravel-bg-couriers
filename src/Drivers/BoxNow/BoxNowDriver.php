@@ -155,7 +155,9 @@ class BoxNowDriver extends AbstractDriver
             ->accept('application/pdf')
             ->get('api/v1/parcels/'.rawurlencode($trackingNumber).'/label.pdf'));
 
-        $this->handle($response);
+        if (! $response->successful()) {
+            $this->handle($response);
+        }
 
         return new Label($this->name(), $trackingNumber, $response->body());
     }
@@ -242,7 +244,7 @@ class BoxNowDriver extends AbstractDriver
     private function handle(Response $response): array
     {
         if ($response->successful()) {
-            return self::assoc($response->json());
+            return self::assoc($this->decode($response));
         }
 
         $this->throwForTransport($response, authStatuses: false);

@@ -70,3 +70,10 @@ function addressRequest(array $overrides = []): ShipmentRequest
         'payer' => Payer::Receiver,
     ], $overrides));
 }
+
+function lockerRequest(string $locker = '4021'): ShipmentRequest
+{
+    return officeToOfficeRequest(overrides: [
+        'receiver' => Party::atLocker('Test Receiver', '0880000002', $locker, 'receiver@example.test'),
+    ]);
+}

@@ -252,7 +252,7 @@ class EcontDriver extends AbstractDriver
      */
     private function handle(Response $response): array
     {
-        $json = self::assoc($response->json());
+        $json = self::assoc($this->decode($response));
 
         if ($response->successful()) {
             return $json;
