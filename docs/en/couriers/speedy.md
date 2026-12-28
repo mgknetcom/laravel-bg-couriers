@@ -39,6 +39,11 @@ Speedy has one host; test accounts are separate users on it.
   the list is empty.
 - The whole country office list is loaded once (cached) and filtered by city locally.
 - Check the services your contract allows with `call('services', [])`.
+- Price breakdown from `price.details`: `net` (the base price before discounts and surcharges) is
+  `delivery`, `codPremium` is `codFee` and `insurancePremium` is `insuranceFee`; `price.vat` is
+  `vatCents`. Speedy gives the details before VAT, so every line has `vatPercent` (Speedy's `0.2`
+  becomes `20.0`) and `withVatCents()` makes it comparable with the total. Surcharges and discounts
+  (fuel, address delivery and so on) stay in `$raw`.
 
 ## Test access
 

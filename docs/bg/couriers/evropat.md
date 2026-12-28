@@ -39,6 +39,9 @@ EVROPAT_PAPER_SIZE=A4           # A4 или A6
 - Без `EVROPAT_CLIENT_NUMBER` доставката се плаща в брой от подателя или получателя; с него, по фактура
   към договора.
 - Цените идват в основна и втора валута; драйверът връща цената в евро.
+- Разбивка на цената: `mainServicePrice` е `delivery`, `cashOnDeliveryPrice` е `codFee`, а
+  `insurancePrice` е `insuranceFee`. Европът ги дава само в основната си валута, затова се попълват
+  само когато тя е EUR. В отговора няма поле за ДДС, затова `vatCents` е null.
 - Грешките идват с HTTP 200 и код като `INVALID_RECIPIENT_PHONE`, който става полето `recipientPhone` в
   `ValidationFailed::$errors`. `INVALID_CLIENT_KEY` е `AuthenticationFailed`.
 - Анулират се само товарителници със статус "Създадена" или "Отпечатана".

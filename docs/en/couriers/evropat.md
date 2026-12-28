@@ -39,6 +39,9 @@ EVROPAT_PAPER_SIZE=A4           # A4 or A6
 - Without `EVROPAT_CLIENT_NUMBER` the delivery is paid in cash by the sender or the receiver; with it,
   on the contract's invoice.
 - Prices come in the main currency and a second currency; the driver returns the EUR one.
+- Price breakdown: `mainServicePrice` is `delivery`, `cashOnDeliveryPrice` is `codFee` and
+  `insurancePrice` is `insuranceFee`. Evropat gives these only in its main currency, so they are
+  filled only when the main currency is EUR. The answer has no VAT field, so `vatCents` is null.
 - Errors come with HTTP 200 and a code such as `INVALID_RECIPIENT_PHONE`, which becomes the field
   `recipientPhone` in `ValidationFailed::$errors`. `INVALID_CLIENT_KEY` is an `AuthenticationFailed`.
 - Only waybills in status "Created" or "Printed" can be cancelled.

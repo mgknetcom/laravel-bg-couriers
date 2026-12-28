@@ -33,6 +33,8 @@ SAMEDAY_PAPER_SIZE=A6          # A4 or A6
 - Offices and lockers both come from `ooh-locations`, filtered by city name or post code.
 - The service id is chosen by the receiver type: address, locker or PUDO point.
 - Sameday only lets the client pay over the API, so `Payer::Receiver` is not applied.
+- The price estimate (`estimate-cost`) has only the amount, the currency and the time, so the price
+  breakdown of `Quote` is null.
 - Creating a waybill (AWB) already books the collection from your pickup point, so `requestPickup()`
   throws `UnsupportedOperation` with that reason and `limits()->pickupWithShipment` is true.
 - The token is cached until it expires and renewed once after a 401.

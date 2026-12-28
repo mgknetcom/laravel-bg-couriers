@@ -56,7 +56,7 @@ $courier->cities('Русе');                       // list<City>
 $courier->streets($cityId, 'Борисова');         // list<Street>, streets and quarters
 $courier->offices($cityId);                     // list<Office> of type office
 $courier->lockers($cityId);                     // list<Office> of type locker
-$courier->quote($request);                      // Quote: priceCents, currency, expectedDelivery
+$courier->quote($request);                      // Quote: priceCents, currency, expectedDelivery, breakdown
 $shipment = $courier->createShipment($request); // Shipment: trackingNumber, parcelIds, price, labelUrl
 $courier->label($shipment->trackingNumber, PaperSize::A6); // Label: contents (PDF bytes), mimeType
 $courier->labels(['1001', '1002'], PaperSize::A4);         // list<Label>
@@ -96,6 +96,40 @@ For a quarter (`StreetType::Quarter`) use `quarter` and `quarterId` instead of `
   or `Payer::Receiver`).
 - `declaredValueCents` is the declared value (insurance).
 - Econt: set `ECONT_CD_AGREEMENT` to your cash on delivery pay-out agreement.
+
+## Price breakdown
+
+`Quote::$priceCents` is the total. Next to it a quote can carry the parts of the price, in cents and
+in the currency of the quote. A part is null when the courier does not give it.
+
+```php
+$quote = $courier->quote($request);
+
+$quote->delivery?->amountCents;     // the delivery service itself
+$quote->codFee?->amountCents;       // the cash on delivery fee
+$quote->insuranceFee?->amountCents; // the declared value (insurance) fee
+$quote->vatCents;                   // the VAT in the total
+$quote->hasBreakdown();             // false when the courier gives only the total
+```
+
+Each part is a `PriceLine`. When the courier gives a part before VAT together with its VAT rate
+(Speedy), `PriceLine::$vatPercent` holds the rate (`20.0` for 20%, `0.0` for no VAT) and
+`withVatCents()` gives the amount with VAT, on the same basis as the total. Otherwise `vatPercent` is
+null and the amount is exactly as the courier sends it.
+
+The parts do not always add up to the total: couriers add surcharges (fuel, address delivery) and
+discounts that are not listed here. They stay in `$raw`.
+
+| Courier | Delivery | Cash on delivery fee | Insurance fee | VAT | VAT rate per part |
+|---|:-:|:-:|:-:|:-:|:-:|
+| Econt | yes | yes | yes | no | no |
+| Speedy | yes (base price) | yes | yes | yes | yes |
+| Express One | yes | no | yes | yes | no |
+| Evropat | yes, when its main currency is EUR | yes, same | yes, same | no | no |
+| Sameday | no | no | no | no | no |
+| BOX NOW | no price API | | | | |
+
+See each courier page for the fields used.
 
 ## Labels
 

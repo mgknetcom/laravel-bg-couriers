@@ -47,7 +47,7 @@ $request = new ShipmentRequest(
     codAmountCents: 2550,
 );
 
-$price = $econt->quote($request)->priceCents;
+$quote = $econt->quote($request);  // priceCents, plus delivery, codFee, insuranceFee, vatCents
 $shipment = $econt->createShipment($request);
 $pdf = $econt->label($shipment->trackingNumber)->contents;
 ```
@@ -61,13 +61,14 @@ $pdf = $econt->label($shipment->trackingNumber)->contents;
 | Offices | yes | yes | no | yes | yes | yes |
 | Lockers | yes | yes | yes | yes | yes | no |
 | Quote | yes | yes | no | yes | yes | yes |
+| Price breakdown | delivery, fees | delivery, fees, VAT | no | no | delivery, insurance, VAT | delivery, fees |
 | Create shipment | yes | yes | yes | yes | yes | yes |
 | Label PDF | yes | yes | yes | yes | yes | yes |
 | Tracking | yes | yes | yes | yes | yes | yes |
 | Cancel | yes | yes | yes | yes | yes | yes |
 | Pickup request | yes | yes | no | with the shipment | yes | yes |
 
-Speedy also covers DPD Bulgaria and Rapido. Other couriers: see [Pigeon Express and the rest](docs/en/couriers/others.md).
+The price breakdown is described in [Usage](docs/en/usage.md#price-breakdown). Speedy also covers DPD Bulgaria and Rapido. Other couriers: see [Pigeon Express and the rest](docs/en/couriers/others.md).
 
 ## Documentation
 

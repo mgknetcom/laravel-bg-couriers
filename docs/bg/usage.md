@@ -57,7 +57,7 @@ $courier->cities('Русе');                       // list<City>
 $courier->streets($cityId, 'Борисова');         // list<Street>, улици и квартали
 $courier->offices($cityId);                     // list<Office> от тип офис
 $courier->lockers($cityId);                     // list<Office> от тип автомат
-$courier->quote($request);                      // Quote: priceCents, currency, expectedDelivery
+$courier->quote($request);                      // Quote: priceCents, currency, expectedDelivery, разбивка
 $shipment = $courier->createShipment($request); // Shipment: trackingNumber, parcelIds, price, labelUrl
 $courier->label($shipment->trackingNumber, PaperSize::A6); // Label: contents (PDF), mimeType
 $courier->labels(['1001', '1002'], PaperSize::A4);         // list<Label>
@@ -97,6 +97,40 @@ new Address(
   `Payer::Receiver`).
 - `declaredValueCents` е обявената стойност (застраховка).
 - Еконт: задайте `ECONT_CD_AGREEMENT` с вашето споразумение за изплащане на наложен платеж.
+
+## Разбивка на цената
+
+`Quote::$priceCents` е общата сума. До нея офертата може да носи и частите на цената, в центове и във
+валутата на офертата. Част, която куриерът не дава, е null.
+
+```php
+$quote = $courier->quote($request);
+
+$quote->delivery?->amountCents;     // самата доставка
+$quote->codFee?->amountCents;       // такса за наложен платеж
+$quote->insuranceFee?->amountCents; // такса за обявена стойност (застраховка)
+$quote->vatCents;                   // ДДС в общата сума
+$quote->hasBreakdown();             // false, когато куриерът дава само общата сума
+```
+
+Всяка част е `PriceLine`. Когато куриерът дава частта без ДДС заедно със ставката (Спиди),
+`PriceLine::$vatPercent` съдържа ставката (`20.0` за 20%, `0.0` без ДДС), а `withVatCents()` дава
+сумата с ДДС, сравнима с общата сума. Иначе `vatPercent` е null и сумата е точно както я дава
+куриерът.
+
+Частите не винаги дават общата сума: куриерите добавят надбавки (гориво, доставка до адрес) и
+отстъпки, които не са тук. Те остават в `$raw`.
+
+| Куриер | Доставка | Такса наложен платеж | Такса застраховка | ДДС | Ставка ДДС по части |
+|---|:-:|:-:|:-:|:-:|:-:|
+| Еконт | да | да | да | не | не |
+| Спиди | да (базова цена) | да | да | да | да |
+| Express One | да | не | да | да | не |
+| Европът | да, когато основната му валута е EUR | да, също | да, също | не | не |
+| Sameday | не | не | не | не | не |
+| BOX NOW | няма API за цена | | | | |
+
+Полетата, от които се взима всяка част, са описани на страницата на куриера.
 
 ## Етикети
 

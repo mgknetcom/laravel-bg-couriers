@@ -33,6 +33,9 @@ sandbox.
   Without one, the whole address goes into the free text field, as the API requires.
 - `quote()` prices by destination city, total weight, cash on delivery and insurance only. For an
   office or locker receiver the city is taken from the office list.
+- Price breakdown from the `calculate-bol` answer: `TAX_SERVICE` is `delivery`, `TAX_INSURANCE` is
+  `insuranceFee` and `TAX_VAT` is `vatCents`. That answer has no cash on delivery fee, so `codFee` is
+  null. The documentation does not give a VAT rate per amount, so `vatPercent` is null.
 - The sender is the default address of your account, or `EXPRESSONE_SENDER_OBJECT_ID`.
 - Labels come back as base64 and are decoded to PDF bytes. A4 asks for the "PDF" format and A6 for
   the "label" format.

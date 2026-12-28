@@ -47,7 +47,7 @@ $request = new ShipmentRequest(
     codAmountCents: 2550,
 );
 
-$price = $econt->quote($request)->priceCents;
+$quote = $econt->quote($request);  // priceCents, а също delivery, codFee, insuranceFee, vatCents
 $shipment = $econt->createShipment($request);
 $pdf = $econt->label($shipment->trackingNumber)->contents;
 ```
@@ -61,13 +61,14 @@ $pdf = $econt->label($shipment->trackingNumber)->contents;
 | Офиси | да | да | не | да | да | да |
 | Автомати | да | да | да | да | да | не |
 | Цена | да | да | не | да | да | да |
+| Разбивка на цената | доставка, такси | доставка, такси, ДДС | не | не | доставка, застраховка, ДДС | доставка, такси |
 | Създаване на пратка | да | да | да | да | да | да |
 | Етикет PDF | да | да | да | да | да | да |
 | Проследяване | да | да | да | да | да | да |
 | Анулиране | да | да | да | да | да | да |
 | Заявка за куриер | да | да | не | с пратката | да | да |
 
-Драйверът за Спиди покрива и DPD България и Рапидо. Други куриери: вижте [Pigeon Express и останалите](docs/bg/couriers/others.md).
+Разбивката на цената е описана в [Употреба](docs/bg/usage.md#разбивка-на-цената). Драйверът за Спиди покрива и DPD България и Рапидо. Други куриери: вижте [Pigeon Express и останалите](docs/bg/couriers/others.md).
 
 ## Документация
 

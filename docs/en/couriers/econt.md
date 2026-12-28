@@ -32,6 +32,10 @@ ECONT_CD_AGREEMENT=                # your cash on delivery pay-out agreement, if
 - Econt's address has one free text field (`other`) for block, entrance, floor, apartment and note.
 - `quote()` uses the same label request as `createShipment()` in `calculate` mode, so the price matches
   the one on the waybill.
+- Price breakdown: the label's `services` lines of type `C` (courier service) are `delivery`, `CD` is
+  `codFee` and `OC` (declared value) is `insuranceFee`; lines of the same type are added up. Econt
+  gives no VAT field, so `vatCents` and `vatPercent` are null. The amounts are as Econt sends them;
+  in its answers they add up to `totalPrice`.
 - The label is the `pdfURL` from the shipment status.
 - Raw calls: `BgCouriers::driver('econt')->call('Nomenclatures/NomenclaturesService.getStreets.json', [...])`.
 
