@@ -25,6 +25,8 @@ All notable changes to this package are listed here. The format follows
 
 ### Changed
 
+- Documentation split into `README.md` (English) and `README.bg.md` (Bulgarian), with the details in
+  `docs/en` and `docs/bg`: one page per topic and one page per courier.
 - Internal cleanup with no change to the public API: token handling for BOX NOW and Sameday moved to a
   shared `CachesAccessToken` trait, and the drivers share helpers in `AbstractDriver` for HTTP status
   errors, event ordering, parcel ids, empty value filtering and office hours.
