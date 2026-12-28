@@ -10,6 +10,7 @@ use Mgknetcom\BgCouriers\Tests\TestCase;
 
 uses(TestCase::class)->in('Unit', 'Feature');
 uses(TestCase::class)->group('live')->in('Live');
+uses()->group('arch')->in('Arch');
 
 /**
  * Raw fixture text, e.g. fixtureText('econt/cities.json').

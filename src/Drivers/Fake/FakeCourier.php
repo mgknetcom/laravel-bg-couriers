@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mgknetcom\BgCouriers\Drivers\Fake;
 
 use Carbon\CarbonImmutable;

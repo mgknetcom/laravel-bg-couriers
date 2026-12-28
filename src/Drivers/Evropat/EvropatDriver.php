@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mgknetcom\BgCouriers\Drivers\Evropat;
 
 use Carbon\CarbonImmutable;

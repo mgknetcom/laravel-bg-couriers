@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Mgknetcom\BgCouriers\Data;
 
 final readonly class Quote
