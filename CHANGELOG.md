@@ -19,6 +19,8 @@ All notable changes to this package are listed here. The format follows
 - Speedy driver (also for DPD Bulgaria and Rapido), built from the Web API v1 documentation.
 - BOX NOW driver with OAuth2 token caching, built from the partner API manual v1.69.
 - Sameday driver on the Bulgarian hosts, built from the endpoints of the official SDK.
+- Express One driver (offices, EXOBOX lockers, addresses from its street list), built from the public
+  REST API v1 documentation. Fixtures are hand written; not yet checked against a real account.
 - Cache for offices, lockers and city lists with a configurable TTL.
 - In-memory fake courier with assertions for application tests.
 - `streets($cityId, $query)` with a `Street` DTO (streets and quarters) for Econt and Speedy.

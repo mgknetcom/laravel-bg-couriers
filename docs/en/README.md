@@ -15,4 +15,5 @@ Back to the [project README](../../README.md).
 - [Speedy](couriers/speedy.md) (also DPD Bulgaria and Rapido)
 - [BOX NOW](couriers/boxnow.md)
 - [Sameday](couriers/sameday.md)
+- [Express One](couriers/expressone.md)
 - [Pigeon Express and other couriers](couriers/others.md)

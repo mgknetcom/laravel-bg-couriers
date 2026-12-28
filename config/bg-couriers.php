@@ -120,6 +120,18 @@ return [
             'paper_size' => env('SAMEDAY_PAPER_SIZE', 'A6'),
         ],
 
+        'expressone' => [
+            // Express One has one host; the REST account is separate from the my.expressone.bg login.
+            'username' => env('EXPRESSONE_USERNAME'),
+            'password' => env('EXPRESSONE_PASSWORD'),
+            'base_url' => env('EXPRESSONE_BASE_URL', 'https://system.expressone.bg/api/web/1'),
+            'country_id' => 100,
+            // Optional: the id of your sending address from list-object, when you have several.
+            'sender_object_id' => env('EXPRESSONE_SENDER_OBJECT_ID'),
+            // A4, A6 or empty for the label setting of your account.
+            'paper_size' => env('EXPRESSONE_PAPER_SIZE'),
+        ],
+
         'fake' => [],
     ],
 ];

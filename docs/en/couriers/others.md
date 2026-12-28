@@ -10,7 +10,6 @@ public, so the behaviour can be checked.
 | Courier        | Status |
 |----------------|--------|
 | Pigeon Express | Offices, addresses and lockers. The API has a sandbox, but its documentation is only shown after signing up as a business client at `client.pigeonexpress.com`. |
-| Express One    | Planned. |
 | Evropat        | Planned. |
 | CVC            | No public API documentation. |
 

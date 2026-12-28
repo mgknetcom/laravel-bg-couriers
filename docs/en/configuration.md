@@ -17,6 +17,7 @@ of each courier are listed on its own page:
 - [Speedy](couriers/speedy.md#configuration)
 - [BOX NOW](couriers/boxnow.md#configuration)
 - [Sameday](couriers/sameday.md#configuration)
+- [Express One](couriers/expressone.md#configuration)
 
 ## Shared keys
 

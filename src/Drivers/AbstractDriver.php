@@ -11,6 +11,7 @@ use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Mgknetcom\BgCouriers\Contracts\Courier;
 use Mgknetcom\BgCouriers\Contracts\SyncsLists;
+use Mgknetcom\BgCouriers\Data\City;
 use Mgknetcom\BgCouriers\Data\Label;
 use Mgknetcom\BgCouriers\Data\Limits;
 use Mgknetcom\BgCouriers\Data\Pickup;
@@ -22,6 +23,7 @@ use Mgknetcom\BgCouriers\Data\Street;
 use Mgknetcom\BgCouriers\Data\TrackingEvent;
 use Mgknetcom\BgCouriers\Enums\Capability;
 use Mgknetcom\BgCouriers\Enums\PaperSize;
+use Mgknetcom\BgCouriers\Enums\TrackingStatus;
 use Mgknetcom\BgCouriers\Exceptions\AuthenticationFailed;
 use Mgknetcom\BgCouriers\Exceptions\CourierUnavailable;
 use Mgknetcom\BgCouriers\Exceptions\MissingConfiguration;
@@ -449,6 +451,50 @@ abstract class AbstractDriver implements Courier, SyncsLists
         }
 
         return $hours;
+    }
+
+    /**
+     * Local city search over a whole-country list: post code or part of the name, exact and prefix
+     * matches first, the way people expect a search box to work.
+     *
+     * @param  list<City>  $cities
+     * @return list<City>
+     */
+    protected static function searchCities(array $cities, string $query, int $limit): array
+    {
+        $query = trim($query);
+        $rank = fn (string $name): int => mb_strtolower($name) === mb_strtolower($query) ? 0 : (mb_stripos($name, $query) === 0 ? 1 : 2);
+
+        $found = array_values(array_filter(
+            $cities,
+            fn (City $city): bool => $city->postCode === $query || self::matches($city->name, $query) || self::matches($city->nameEn, $query),
+        ));
+
+        usort($found, fn (City $a, City $b): int => [$rank($a->name), $a->name] <=> [$rank($b->name), $b->name]);
+
+        return array_slice($found, 0, max(1, $limit));
+    }
+
+    /**
+     * Normalises a courier status text (Bulgarian or English) for couriers without status codes.
+     * The order matters: "out for delivery" is checked before "delivered".
+     */
+    protected static function statusFromText(?string $text): TrackingStatus
+    {
+        $text = mb_strtolower(trim((string) $text));
+
+        return match (true) {
+            $text === '' => TrackingStatus::Unknown,
+            (bool) preg_match('/анулир|отмен|cancel/u', $text) => TrackingStatus::Cancelled,
+            (bool) preg_match('/отказ|refus/u', $text) => TrackingStatus::Refused,
+            (bool) preg_match('/върн|return/u', $text) => TrackingStatus::Returned,
+            (bool) preg_match('/неуспеш|недостав|failed|unsuccessful/u', $text) => TrackingStatus::FailedAttempt,
+            (bool) preg_match('/в доставка|за доставка|раздаване|out for delivery/u', $text) => TrackingStatus::OutForDelivery,
+            (bool) preg_match('/доставен|доставена|получен|delivered/u', $text) => TrackingStatus::Delivered,
+            (bool) preg_match('/в офис|в автомат|чака получ|за получаване|at office|ready for pick/u', $text) => TrackingStatus::AtOffice,
+            (bool) preg_match('/създаден|създадена|създаване|регистрир|created/u', $text) => TrackingStatus::Created,
+            default => TrackingStatus::InTransit,
+        };
     }
 
     /** Case and accent insensitive "contains" used for local filtering. */

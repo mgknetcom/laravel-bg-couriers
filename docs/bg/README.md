@@ -15,4 +15,5 @@
 - [Спиди](couriers/speedy.md) (и DPD България, и Рапидо)
 - [BOX NOW](couriers/boxnow.md)
 - [Sameday](couriers/sameday.md)
+- [Express One](couriers/expressone.md)
 - [Pigeon Express и други куриери](couriers/others.md)

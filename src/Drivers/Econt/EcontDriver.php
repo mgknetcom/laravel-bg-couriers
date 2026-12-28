@@ -74,25 +74,7 @@ class EcontDriver extends AbstractDriver
 
     public function cities(string $query, int $limit = 20): array
     {
-        $query = trim($query);
-
-        if ($query === '') {
-            return [];
-        }
-
-        $found = array_filter(
-            $this->allCities(),
-            fn (City $city): bool => $city->postCode === $query
-                || self::matches($city->name, $query)
-                || self::matches($city->nameEn, $query),
-        );
-
-        // Exact and prefix matches first, the way people expect a search box to work.
-        usort($found, function (City $a, City $b) use ($query): int {
-            return [$this->rank($a->name, $query), $a->name] <=> [$this->rank($b->name, $query), $b->name];
-        });
-
-        return array_slice($found, 0, $limit);
+        return trim($query) === '' ? [] : self::searchCities($this->allCities(), $query, $limit);
     }
 
     public function offices(?string $cityId = null): array
@@ -488,15 +470,6 @@ class EcontDriver extends AbstractDriver
             'destroy' => TrackingStatus::Cancelled,
             default => TrackingStatus::Unknown,
         };
-    }
-
-    private function rank(string $name, string $query): int
-    {
-        if (mb_strtolower($name) === mb_strtolower($query)) {
-            return 0;
-        }
-
-        return mb_stripos($name, $query) === 0 ? 1 : 2;
     }
 
     /**

@@ -9,6 +9,7 @@ use InvalidArgumentException;
 use Mgknetcom\BgCouriers\Contracts\Courier;
 use Mgknetcom\BgCouriers\Drivers\BoxNow\BoxNowDriver;
 use Mgknetcom\BgCouriers\Drivers\Econt\EcontDriver;
+use Mgknetcom\BgCouriers\Drivers\ExpressOne\ExpressOneDriver;
 use Mgknetcom\BgCouriers\Drivers\Fake\FakeCourier;
 use Mgknetcom\BgCouriers\Drivers\Sameday\SamedayDriver;
 use Mgknetcom\BgCouriers\Drivers\Speedy\SpeedyDriver;
@@ -87,6 +88,11 @@ class BgCouriersManager extends Manager
     protected function createBoxnowDriver(): BoxNowDriver
     {
         return new BoxNowDriver(...$this->dependencies('boxnow'));
+    }
+
+    protected function createExpressoneDriver(): ExpressOneDriver
+    {
+        return new ExpressOneDriver(...$this->dependencies('expressone'));
     }
 
     protected function createSamedayDriver(): SamedayDriver

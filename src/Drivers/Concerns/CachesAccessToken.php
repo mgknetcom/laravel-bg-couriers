@@ -35,12 +35,18 @@ trait CachesAccessToken
 
         $response = $send();
 
-        if ($response->status() === 401) {
+        if ($this->tokenRejected($response)) {
             $this->cache->store($this->cacheStore())->forget($this->tokenKey());
             $response = $send();
         }
 
         return $response;
+    }
+
+    /** True when the courier refused the token, so it is fetched again once. */
+    protected function tokenRejected(Response $response): bool
+    {
+        return $response->status() === 401;
     }
 
     protected function accessToken(): string
