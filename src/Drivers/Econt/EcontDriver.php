@@ -164,9 +164,7 @@ class EcontDriver extends AbstractDriver
             raw: $event,
         ), self::rows($status['trackingEvents'] ?? []));
 
-        usort($events, fn (TrackingEvent $a, TrackingEvent $b): int => ($a->occurredAt?->getTimestamp() ?? 0) <=> ($b->occurredAt?->getTimestamp() ?? 0));
-
-        return $events;
+        return self::oldestFirst($events);
     }
 
     public function cancel(string $trackingNumber): void
@@ -342,17 +340,10 @@ class EcontDriver extends AbstractDriver
         $city = self::assoc($address['city'] ?? []);
         $location = self::assoc($address['location'] ?? []);
 
-        $weekdays = $this->hours($row['normalBusinessHoursFrom'] ?? null, $row['normalBusinessHoursTo'] ?? null);
-        $saturday = $this->hours($row['halfDayBusinessHoursFrom'] ?? null, $row['halfDayBusinessHoursTo'] ?? null);
-        $hours = [];
-
-        if ($weekdays !== null) {
-            $hours = array_fill_keys(['mon', 'tue', 'wed', 'thu', 'fri'], $weekdays);
-        }
-
-        if ($saturday !== null) {
-            $hours['sat'] = $saturday;
-        }
+        $hours = self::weekHours(
+            $this->hours($row['normalBusinessHoursFrom'] ?? null, $row['normalBusinessHoursTo'] ?? null),
+            $this->hours($row['halfDayBusinessHoursFrom'] ?? null, $row['halfDayBusinessHoursTo'] ?? null),
+        );
 
         return new Office(
             courier: $this->name(),
@@ -524,18 +515,18 @@ class EcontDriver extends AbstractDriver
 
         $city = $address->cityId !== null
             ? ['id' => (int) $address->cityId]
-            : array_filter([
+            : self::filled([
                 'name' => $address->cityName,
                 'postCode' => $address->postCode,
                 'country' => ['code2' => $address->countryCode],
             ]);
 
-        return [$side.'Address' => array_filter([
+        return [$side.'Address' => self::filled([
             'city' => $city,
             'quarter' => $address->quarter,
             'street' => $address->street,
             'num' => $address->streetNo,
             'other' => $address->details,
-        ], fn (mixed $value): bool => $value !== null && $value !== '')];
+        ])];
     }
 }

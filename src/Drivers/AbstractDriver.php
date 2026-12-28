@@ -14,7 +14,9 @@ use Mgknetcom\BgCouriers\Data\Label;
 use Mgknetcom\BgCouriers\Data\Quote;
 use Mgknetcom\BgCouriers\Data\Shipment;
 use Mgknetcom\BgCouriers\Data\ShipmentRequest;
+use Mgknetcom\BgCouriers\Data\TrackingEvent;
 use Mgknetcom\BgCouriers\Enums\Capability;
+use Mgknetcom\BgCouriers\Exceptions\AuthenticationFailed;
 use Mgknetcom\BgCouriers\Exceptions\CourierUnavailable;
 use Mgknetcom\BgCouriers\Exceptions\MissingConfiguration;
 use Mgknetcom\BgCouriers\Exceptions\UnsupportedOperation;
@@ -248,6 +250,75 @@ abstract class AbstractDriver implements Courier
     protected static function float(mixed $value): ?float
     {
         return is_numeric($value) ? (float) $value : null;
+    }
+
+    /**
+     * Throws for answers that are not about the data: 5xx and, when asked, 401 and 403.
+     */
+    protected function throwForTransport(Response $response, bool $authStatuses = true): void
+    {
+        if ($response->serverError()) {
+            throw new CourierUnavailable($this->name(), 'The courier answered with HTTP '.$response->status().'.', $response->status());
+        }
+
+        if ($authStatuses && in_array($response->status(), [401, 403], true)) {
+            throw new AuthenticationFailed($this->name(), 'The courier refused the credentials (HTTP '.$response->status().').', $response->status());
+        }
+    }
+
+    /**
+     * @param  list<TrackingEvent>  $events
+     * @return list<TrackingEvent>
+     */
+    protected static function oldestFirst(array $events): array
+    {
+        usort($events, fn (TrackingEvent $a, TrackingEvent $b): int => ($a->occurredAt?->getTimestamp() ?? 0) <=> ($b->occurredAt?->getTimestamp() ?? 0));
+
+        return $events;
+    }
+
+    /**
+     * Picks one non empty string field from every row, e.g. parcel ids.
+     *
+     * @return list<string>
+     */
+    protected static function pluck(mixed $rows, string $key): array
+    {
+        return array_values(array_filter(array_map(
+            fn (array $row): ?string => self::str($row[$key] ?? null),
+            self::rows($rows),
+        )));
+    }
+
+    /**
+     * Drops null and empty string values, keeps false and 0.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    protected static function filled(array $values): array
+    {
+        return array_filter($values, fn (mixed $value): bool => $value !== null && $value !== '' && $value !== []);
+    }
+
+    /**
+     * Office hours in the common "mon" to "sun" shape.
+     *
+     * @return array<string, string>
+     */
+    protected static function weekHours(?string $weekdays, ?string $saturday = null, ?string $sunday = null): array
+    {
+        $hours = $weekdays !== null ? array_fill_keys(['mon', 'tue', 'wed', 'thu', 'fri'], $weekdays) : [];
+
+        if ($saturday !== null) {
+            $hours['sat'] = $saturday;
+        }
+
+        if ($sunday !== null) {
+            $hours['sun'] = $sunday;
+        }
+
+        return $hours;
     }
 
     /** Case and accent insensitive "contains" used for local filtering. */

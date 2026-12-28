@@ -21,3 +21,13 @@ All notable changes to this package are listed here. The format follows
 - Sameday driver on the Bulgarian hosts, built from the endpoints of the official SDK.
 - Cache for offices, lockers and city lists with a configurable TTL.
 - In-memory fake courier with assertions for application tests.
+- `BG_COURIERS_LIST_TIMEOUT` (default 120 seconds) for whole-country lists such as all Econt cities.
+
+### Changed
+
+- Internal cleanup with no change to the public API: token handling for BOX NOW and Sameday moved to a
+  shared `CachesAccessToken` trait, and the drivers share helpers in `AbstractDriver` for HTTP status
+  errors, event ordering, parcel ids, empty value filtering and office hours.
+- 5xx, 401 and 403 answers now produce the same message for every courier
+  ("The courier answered with HTTP 503." / "The courier refused the credentials (HTTP 401)."). Login
+  failures keep their courier specific message.

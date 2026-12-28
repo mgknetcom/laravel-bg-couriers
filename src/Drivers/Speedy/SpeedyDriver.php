@@ -9,6 +9,7 @@ use Mgknetcom\BgCouriers\Data\Address;
 use Mgknetcom\BgCouriers\Data\City;
 use Mgknetcom\BgCouriers\Data\Label;
 use Mgknetcom\BgCouriers\Data\Office;
+use Mgknetcom\BgCouriers\Data\Parcel;
 use Mgknetcom\BgCouriers\Data\Party;
 use Mgknetcom\BgCouriers\Data\Quote;
 use Mgknetcom\BgCouriers\Data\Shipment;
@@ -20,7 +21,6 @@ use Mgknetcom\BgCouriers\Enums\OfficeType;
 use Mgknetcom\BgCouriers\Enums\Payer;
 use Mgknetcom\BgCouriers\Enums\TrackingStatus;
 use Mgknetcom\BgCouriers\Exceptions\AuthenticationFailed;
-use Mgknetcom\BgCouriers\Exceptions\CourierUnavailable;
 use Mgknetcom\BgCouriers\Exceptions\ValidationFailed;
 use Mgknetcom\BgCouriers\Support\Money;
 use Mgknetcom\BgCouriers\Support\Phone;
@@ -129,7 +129,7 @@ class SpeedyDriver extends AbstractDriver
     {
         $serviceId = $this->serviceId($request);
 
-        $payload = array_filter([
+        $payload = self::filled([
             'sender' => $this->shipmentSender($request->sender),
             'recipient' => $this->shipmentRecipient($request->receiver),
             'service' => array_filter([
@@ -140,7 +140,7 @@ class SpeedyDriver extends AbstractDriver
             'content' => $this->content($request),
             'payment' => $this->payment($request),
             'ref1' => $request->reference,
-        ], fn (mixed $value): bool => $value !== null && $value !== []);
+        ]);
 
         $data = $this->call('shipment', self::assoc(array_replace_recursive($payload, $request->options)));
         $id = self::str($data['id'] ?? null);
@@ -149,10 +149,7 @@ class SpeedyDriver extends AbstractDriver
             throw new ValidationFailed($this->name(), 'Speedy did not return a shipment id.');
         }
 
-        $parcelIds = array_values(array_filter(array_map(
-            fn (array $parcel): ?string => self::str($parcel['id'] ?? null),
-            self::rows($data['parcels'] ?? []),
-        )));
+        $parcelIds = self::pluck($data['parcels'] ?? [], 'id');
 
         return new Shipment(
             courier: $this->name(),
@@ -229,12 +226,12 @@ class SpeedyDriver extends AbstractDriver
      */
     private function auth(): array
     {
-        return array_filter([
+        return self::filled([
             'userName' => $this->requireConfig('username'),
             'password' => $this->requireConfig('password'),
             'language' => $this->config('language', 'BG'),
             'clientSystemId' => is_numeric($this->config('client_system_id')) ? (int) $this->config('client_system_id') : null,
-        ], fn (mixed $value): bool => $value !== null && $value !== '');
+        ]);
     }
 
     /**
@@ -242,15 +239,9 @@ class SpeedyDriver extends AbstractDriver
      */
     private function handle(Response $response): array
     {
-        if ($response->serverError()) {
-            throw new CourierUnavailable($this->name(), 'Speedy answered with HTTP '.$response->status().'.', $response->status());
-        }
+        $this->throwForTransport($response);
 
         $json = self::assoc($response->json());
-
-        if (in_array($response->status(), [401, 403], true)) {
-            throw new AuthenticationFailed($this->name(), 'Speedy rejected the username or password.', $response->status());
-        }
 
         $this->throwIfError(self::assoc($json['error'] ?? null), $response->status());
 
@@ -306,22 +297,11 @@ class SpeedyDriver extends AbstractDriver
     private function mapOffice(array $row): Office
     {
         $address = self::assoc($row['address'] ?? []);
-        $hours = [];
-        $full = $this->range($row['workingTimeFrom'] ?? null, $row['workingTimeTo'] ?? null);
-        $half = $this->range($row['workingTimeHalfFrom'] ?? null, $row['workingTimeHalfTo'] ?? null);
-        $off = $this->range($row['workingTimeDayOffFrom'] ?? null, $row['workingTimeDayOffTo'] ?? null);
-
-        if ($full !== null) {
-            $hours = array_fill_keys(['mon', 'tue', 'wed', 'thu', 'fri'], $full);
-        }
-
-        if ($half !== null) {
-            $hours['sat'] = $half;
-        }
-
-        if ($off !== null) {
-            $hours['sun'] = $off;
-        }
+        $hours = self::weekHours(
+            $this->range($row['workingTimeFrom'] ?? null, $row['workingTimeTo'] ?? null),
+            $this->range($row['workingTimeHalfFrom'] ?? null, $row['workingTimeHalfTo'] ?? null),
+            $this->range($row['workingTimeDayOffFrom'] ?? null, $row['workingTimeDayOffTo'] ?? null),
+        );
 
         return new Office(
             courier: $this->name(),
@@ -434,7 +414,7 @@ class SpeedyDriver extends AbstractDriver
             'package' => $this->config('package', 'BOX'),
         ];
 
-        $withSizes = array_filter($request->parcels, fn ($parcel): bool => $parcel->widthCm !== null);
+        $withSizes = array_filter($request->parcels, fn (Parcel $parcel): bool => $parcel->widthCm !== null);
 
         if (count($request->parcels) === 1 && $withSizes === []) {
             return $content + [
@@ -443,7 +423,7 @@ class SpeedyDriver extends AbstractDriver
             ];
         }
 
-        $content['parcels'] = array_map(fn ($parcel, int $index): array => array_filter([
+        $content['parcels'] = array_map(fn (Parcel $parcel, int $index): array => self::filled([
             'seqNo' => $index + 1,
             'weight' => $parcel->weightKg,
             'ref1' => $parcel->reference,
@@ -452,7 +432,7 @@ class SpeedyDriver extends AbstractDriver
                 'height' => $parcel->heightCm,
                 'depth' => $parcel->lengthCm,
             ] : null,
-        ], fn (mixed $value): bool => $value !== null), $request->parcels, array_keys($request->parcels));
+        ]), $request->parcels, array_keys($request->parcels));
 
         return $content;
     }
@@ -569,11 +549,11 @@ class SpeedyDriver extends AbstractDriver
      */
     private function address(Address $address): array
     {
-        return array_filter($this->location($address) + [
+        return self::filled($this->location($address) + [
             'streetName' => $address->street,
             'streetNo' => $address->streetNo,
             'complexName' => $address->quarter,
             'addressNote' => $address->details,
-        ], fn (mixed $value): bool => $value !== null && $value !== '');
+        ]);
     }
 }

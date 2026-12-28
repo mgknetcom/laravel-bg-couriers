@@ -3,7 +3,6 @@
 namespace Mgknetcom\BgCouriers\Drivers\BoxNow;
 
 use Carbon\CarbonImmutable;
-use Closure;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Str;
@@ -14,11 +13,11 @@ use Mgknetcom\BgCouriers\Data\Shipment;
 use Mgknetcom\BgCouriers\Data\ShipmentRequest;
 use Mgknetcom\BgCouriers\Data\TrackingEvent;
 use Mgknetcom\BgCouriers\Drivers\AbstractDriver;
+use Mgknetcom\BgCouriers\Drivers\Concerns\CachesAccessToken;
 use Mgknetcom\BgCouriers\Enums\Capability;
 use Mgknetcom\BgCouriers\Enums\OfficeType;
 use Mgknetcom\BgCouriers\Enums\TrackingStatus;
 use Mgknetcom\BgCouriers\Exceptions\AuthenticationFailed;
-use Mgknetcom\BgCouriers\Exceptions\CourierUnavailable;
 use Mgknetcom\BgCouriers\Exceptions\MissingConfiguration;
 use Mgknetcom\BgCouriers\Exceptions\ValidationFailed;
 use Mgknetcom\BgCouriers\Support\Money;
@@ -32,6 +31,8 @@ use Mgknetcom\BgCouriers\Support\Phone;
  */
 class BoxNowDriver extends AbstractDriver
 {
+    use CachesAccessToken;
+
     public function name(): string
     {
         return 'boxnow';
@@ -109,10 +110,7 @@ class BoxNowDriver extends AbstractDriver
 
         $data = $this->post('api/v1/delivery-requests', self::assoc(array_replace_recursive($payload, $request->options)));
 
-        $parcelIds = array_values(array_filter(array_map(
-            fn (array $parcel): ?string => self::str($parcel['id'] ?? null),
-            self::rows($data['parcels'] ?? []),
-        )));
+        $parcelIds = self::pluck($data['parcels'] ?? [], 'id');
 
         if ($parcelIds === []) {
             throw new ValidationFailed($this->name(), 'BOX NOW did not return a parcel id.');
@@ -156,9 +154,7 @@ class BoxNowDriver extends AbstractDriver
             raw: $event,
         ), self::rows($parcel['events'] ?? []));
 
-        usort($events, fn (TrackingEvent $a, TrackingEvent $b): int => ($a->occurredAt?->getTimestamp() ?? 0) <=> ($b->occurredAt?->getTimestamp() ?? 0));
-
-        return $events;
+        return self::oldestFirst($events);
     }
 
     public function cancel(string $trackingNumber): void
@@ -184,41 +180,8 @@ class BoxNowDriver extends AbstractDriver
         return $this->handle($this->authorized(fn (PendingRequest $http): Response => $http->asJson()->post($path, $payload)));
     }
 
-    /**
-     * Sends with a bearer token. On 401 the cached token is dropped and the
-     * call is tried once more with a fresh one.
-     *
-     * @param  Closure(PendingRequest): Response  $call
-     */
-    private function authorized(Closure $call): Response
+    protected function fetchToken(): array
     {
-        $response = $this->send(fn (PendingRequest $http): Response => $call($this->withToken($http, $this->token())));
-
-        if ($response->status() === 401) {
-            $this->forgetToken();
-            $response = $this->send(fn (PendingRequest $http): Response => $call($this->withToken($http, $this->token())));
-        }
-
-        return $response;
-    }
-
-    private function withToken(PendingRequest $http, string $token): PendingRequest
-    {
-        $http = $http->withToken($token);
-        $partner = self::str($this->config('partner_id'));
-
-        return $partner !== null ? $http->withHeaders(['X-PartnerID' => $partner]) : $http;
-    }
-
-    private function token(): string
-    {
-        $key = $this->tokenKey();
-        $cached = $this->cache->store($this->cacheStore())->get($key);
-
-        if (is_string($cached) && $cached !== '') {
-            return $cached;
-        }
-
         $response = $this->send(fn (PendingRequest $http): Response => $http->asJson()->post('api/v1/auth-sessions', [
             'grant_type' => 'client_credentials',
             'client_id' => $this->requireConfig('client_id'),
@@ -230,26 +193,22 @@ class BoxNowDriver extends AbstractDriver
         }
 
         $data = $this->handle($response);
-        $token = self::str($data['access_token'] ?? null);
+        $token = self::str($data['access_token'] ?? null) ?? throw new AuthenticationFailed($this->name(), 'BOX NOW did not return an access token.');
 
-        if ($token === null) {
-            throw new AuthenticationFailed($this->name(), 'BOX NOW did not return an access token.');
-        }
-
-        $ttl = max(60, self::int($data['expires_in'] ?? null, 3600) - 60);
-        $this->cache->store($this->cacheStore())->put($key, $token, $ttl);
-
-        return $token;
+        return [$token, self::int($data['expires_in'] ?? null, 3600) - 60];
     }
 
-    private function forgetToken(): void
+    protected function withAccessToken(PendingRequest $http, string $token): PendingRequest
     {
-        $this->cache->store($this->cacheStore())->forget($this->tokenKey());
+        $http = $http->withToken($token);
+        $partner = self::str($this->config('partner_id'));
+
+        return $partner !== null ? $http->withHeaders(['X-PartnerID' => $partner]) : $http;
     }
 
-    private function tokenKey(): string
+    protected function tokenOwner(): string
     {
-        return 'bg-couriers:boxnow:token:'.sha1($this->baseUrl().'|'.$this->requireConfig('client_id'));
+        return $this->requireConfig('client_id');
     }
 
     /**
@@ -261,9 +220,7 @@ class BoxNowDriver extends AbstractDriver
             return self::assoc($response->json());
         }
 
-        if ($response->serverError()) {
-            throw new CourierUnavailable($this->name(), 'BOX NOW answered with HTTP '.$response->status().'.', $response->status(), self::str($response->json('code')));
-        }
+        $this->throwForTransport($response, authStatuses: false);
 
         $code = self::str($response->json('code'));
         $message = self::str($response->json('message')) ?? 'BOX NOW rejected the request (HTTP '.$response->status().').';
@@ -280,11 +237,11 @@ class BoxNowDriver extends AbstractDriver
      */
     private function contact(Party $party): array
     {
-        return array_filter([
+        return self::filled([
             'contactName' => $party->name,
             'contactNumber' => Phone::international($party->phone),
             'contactEmail' => $party->email,
-        ], fn (?string $value): bool => $value !== null && $value !== '');
+        ]);
     }
 
     /**

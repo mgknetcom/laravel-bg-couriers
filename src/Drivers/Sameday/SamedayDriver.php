@@ -3,23 +3,23 @@
 namespace Mgknetcom\BgCouriers\Drivers\Sameday;
 
 use Carbon\CarbonImmutable;
-use Closure;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Mgknetcom\BgCouriers\Data\City;
 use Mgknetcom\BgCouriers\Data\Label;
 use Mgknetcom\BgCouriers\Data\Office;
+use Mgknetcom\BgCouriers\Data\Parcel;
 use Mgknetcom\BgCouriers\Data\Party;
 use Mgknetcom\BgCouriers\Data\Quote;
 use Mgknetcom\BgCouriers\Data\Shipment;
 use Mgknetcom\BgCouriers\Data\ShipmentRequest;
 use Mgknetcom\BgCouriers\Data\TrackingEvent;
 use Mgknetcom\BgCouriers\Drivers\AbstractDriver;
+use Mgknetcom\BgCouriers\Drivers\Concerns\CachesAccessToken;
 use Mgknetcom\BgCouriers\Enums\Capability;
 use Mgknetcom\BgCouriers\Enums\OfficeType;
 use Mgknetcom\BgCouriers\Enums\TrackingStatus;
 use Mgknetcom\BgCouriers\Exceptions\AuthenticationFailed;
-use Mgknetcom\BgCouriers\Exceptions\CourierUnavailable;
 use Mgknetcom\BgCouriers\Exceptions\ValidationFailed;
 use Mgknetcom\BgCouriers\Support\Money;
 use Mgknetcom\BgCouriers\Support\Phone;
@@ -35,6 +35,8 @@ use Throwable;
  */
 class SamedayDriver extends AbstractDriver
 {
+    use CachesAccessToken;
+
     private const OOH_LOCKER = 0;
 
     private const MAX_PAGES = 50;
@@ -131,10 +133,7 @@ class SamedayDriver extends AbstractDriver
             throw new ValidationFailed($this->name(), 'Sameday did not return an AWB number.');
         }
 
-        $parcelIds = array_values(array_filter(array_map(
-            fn (array $parcel): ?string => self::str($parcel['awbNumber'] ?? null),
-            self::rows($data['parcels'] ?? []),
-        )));
+        $parcelIds = self::pluck($data['parcels'] ?? [], 'awbNumber');
 
         return new Shipment(
             courier: $this->name(),
@@ -178,9 +177,7 @@ class SamedayDriver extends AbstractDriver
             raw: $row,
         ), self::rows($data['expeditionHistory'] ?? []));
 
-        usort($events, fn (TrackingEvent $a, TrackingEvent $b): int => ($a->occurredAt?->getTimestamp() ?? 0) <=> ($b->occurredAt?->getTimestamp() ?? 0));
-
-        return $events;
+        return self::oldestFirst($events);
     }
 
     public function cancel(string $trackingNumber): void
@@ -227,12 +224,12 @@ class SamedayDriver extends AbstractDriver
             'insuredValue' => $request->hasDeclaredValue() ? Money::fromCents((int) $request->declaredValueCents) : 0,
             'thirdPartyPickup' => 0,
             'awbRecipient' => $this->recipient($receiver),
-            'parcels' => array_map(fn ($parcel): array => array_filter([
+            'parcels' => array_map(fn (Parcel $parcel): array => self::filled([
                 'weight' => $parcel->weightKg,
                 'width' => $parcel->widthCm,
                 'length' => $parcel->lengthCm,
                 'height' => $parcel->heightCm,
-            ], fn (mixed $value): bool => $value !== null), $request->parcels),
+            ]), $request->parcels),
             'observation' => mb_substr($request->contents, 0, 100),
             'currency' => $request->currency,
         ];
@@ -399,30 +396,8 @@ class SamedayDriver extends AbstractDriver
         }
     }
 
-    /**
-     * @param  Closure(PendingRequest): Response  $call
-     */
-    private function authorized(Closure $call): Response
+    protected function fetchToken(): array
     {
-        $response = $this->send(fn (PendingRequest $http): Response => $call($http->withHeaders(['X-AUTH-TOKEN' => $this->token()])));
-
-        if ($response->status() === 401) {
-            $this->forgetToken();
-            $response = $this->send(fn (PendingRequest $http): Response => $call($http->withHeaders(['X-AUTH-TOKEN' => $this->token()])));
-        }
-
-        return $response;
-    }
-
-    private function token(): string
-    {
-        $store = $this->cache->store($this->cacheStore());
-        $cached = $store->get($this->tokenKey());
-
-        if (is_string($cached) && $cached !== '') {
-            return $cached;
-        }
-
         $response = $this->send(fn (PendingRequest $http): Response => $http
             ->withHeaders([
                 'X-AUTH-USERNAME' => $this->requireConfig('username'),
@@ -436,27 +411,20 @@ class SamedayDriver extends AbstractDriver
         }
 
         $data = $this->handle($response);
-        $token = self::str($data['token'] ?? null);
-
-        if ($token === null) {
-            throw new AuthenticationFailed($this->name(), 'Sameday did not return a token.');
-        }
-
+        $token = self::str($data['token'] ?? null) ?? throw new AuthenticationFailed($this->name(), 'Sameday did not return a token.');
         $expires = $this->date($data['expire_at'] ?? null);
-        $ttl = $expires !== null ? (int) CarbonImmutable::now()->diffInSeconds($expires, false) - 300 : 3600;
-        $store->put($this->tokenKey(), $token, max(60, $ttl));
 
-        return $token;
+        return [$token, $expires !== null ? (int) CarbonImmutable::now()->diffInSeconds($expires, false) - 300 : 3600];
     }
 
-    private function forgetToken(): void
+    protected function withAccessToken(PendingRequest $http, string $token): PendingRequest
     {
-        $this->cache->store($this->cacheStore())->forget($this->tokenKey());
+        return $http->withHeaders(['X-AUTH-TOKEN' => $token]);
     }
 
-    private function tokenKey(): string
+    protected function tokenOwner(): string
     {
-        return 'bg-couriers:sameday:token:'.sha1($this->baseUrl().'|'.$this->requireConfig('username'));
+        return $this->requireConfig('username');
     }
 
     /**
@@ -468,13 +436,7 @@ class SamedayDriver extends AbstractDriver
             return self::assoc($response->json());
         }
 
-        if ($response->serverError()) {
-            throw new CourierUnavailable($this->name(), 'Sameday answered with HTTP '.$response->status().'.', $response->status());
-        }
-
-        if (in_array($response->status(), [401, 403], true)) {
-            throw new AuthenticationFailed($this->name(), 'Sameday refused access (HTTP '.$response->status().').', $response->status());
-        }
+        $this->throwForTransport($response);
 
         $json = self::assoc($response->json());
         $errors = $this->fieldErrors(self::assoc($json['errors'] ?? []));
