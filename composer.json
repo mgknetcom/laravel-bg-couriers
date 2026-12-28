@@ -1,0 +1,63 @@
+{
+    "name": "mgknetcom/laravel-bg-couriers",
+    "description": "One Laravel API for Bulgarian couriers: Econt, Speedy, BOX NOW and Sameday. Offices, lockers, quotes, shipments, labels and tracking.",
+    "keywords": ["laravel", "courier", "shipping", "bulgaria", "econt", "speedy", "boxnow", "sameday", "lockers", "tracking"],
+    "homepage": "https://github.com/mgknetcom/laravel-bg-couriers",
+    "license": "MIT",
+    "type": "library",
+    "authors": [
+        {
+            "name": "Gabriel Kanev",
+            "role": "Developer"
+        }
+    ],
+    "require": {
+        "php": "^8.3",
+        "illuminate/cache": "^12.0|^13.0",
+        "illuminate/contracts": "^12.0|^13.0",
+        "illuminate/http": "^12.0|^13.0",
+        "illuminate/support": "^12.0|^13.0",
+        "nesbot/carbon": "^3.0"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.0",
+        "laravel/pint": "^1.20",
+        "orchestra/testbench": "^10.0|^11.0",
+        "pestphp/pest": "^4.0|^5.0",
+        "pestphp/pest-plugin-laravel": "^4.0|^5.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Mgknetcom\\BgCouriers\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Mgknetcom\\BgCouriers\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "vendor/bin/pest",
+        "test:integration": "BG_COURIERS_ECONT_DEMO=1 vendor/bin/pest --group=integration",
+        "lint": "vendor/bin/pint",
+        "analyse": "vendor/bin/phpstan analyse --memory-limit=1G"
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Mgknetcom\\BgCouriers\\BgCouriersServiceProvider"
+            ],
+            "aliases": {
+                "BgCouriers": "Mgknetcom\\BgCouriers\\Facades\\BgCouriers"
+            }
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
