@@ -1,0 +1,14 @@
+{
+  "id": "61234567890",
+  "parcels": [
+    {"seqNo": 1, "id": "61234567890"}
+  ],
+  "price": {
+    "amount": 4.6,
+    "vat": 0.92,
+    "total": 5.52,
+    "currency": "EUR"
+  },
+  "pickupDate": "2026-12-29",
+  "deliveryDeadline": "2026-12-30T19:00:00+02:00"
+}

@@ -1,0 +1,22 @@
+{
+  "calculations": [
+    {
+      "serviceId": 505,
+      "additionalServices": {
+        "cod": {"amount": 25.5, "currencyCode": "EUR"}
+      },
+      "price": {
+        "amount": 4.6,
+        "vat": 0.92,
+        "total": 5.52,
+        "currency": "EUR",
+        "amountLocal": 4.6,
+        "vatLocal": 0.92,
+        "totalLocal": 5.52,
+        "currencyLocal": "EUR"
+      },
+      "pickupDate": "2026-12-29",
+      "deliveryDeadline": "2026-12-30T19:00:00+02:00"
+    }
+  ]
+}
