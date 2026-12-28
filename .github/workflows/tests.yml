@@ -1,0 +1,93 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      econt_demo:
+        description: Also run the integration tests against the public Econt demo
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: PHP ${{ matrix.php }} / Laravel ${{ matrix.laravel }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.4', '8.5']
+        laravel: ['12', '13']
+        include:
+          - laravel: '12'
+            framework: '^12.0'
+            testbench: '^10.0'
+            pest: '^4.0'
+          - laravel: '13'
+            framework: '^13.0'
+            testbench: '^11.0'
+            pest: '^4.0|^5.0'
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php: ${{ matrix.php }}
+          extensions: mbstring, intl, json
+          coverage: none
+
+      - name: Allow Laravel 12 releases flagged by Packagist advisories
+        if: matrix.laravel == '12'
+        run: composer config audit.block-insecure false
+
+      - name: Install dependencies
+        run: |
+          composer require "laravel/framework:${{ matrix.framework }}" "orchestra/testbench:${{ matrix.testbench }}" "pestphp/pest:${{ matrix.pest }}" "pestphp/pest-plugin-laravel:${{ matrix.pest }}" --dev --no-update --no-interaction
+          composer update --prefer-dist --no-interaction --no-progress -W
+
+      - name: Tests
+        run: vendor/bin/pest
+
+  static:
+    name: Pint and Larastan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php: '8.5'
+          coverage: none
+
+      - run: composer update --prefer-dist --no-interaction --no-progress
+
+      - name: Pint
+        run: vendor/bin/pint --test
+
+      - name: Larastan
+        run: vendor/bin/phpstan analyse --memory-limit=1G --no-progress
+
+  econt-demo:
+    name: Econt demo (manual)
+    if: github.event_name == 'workflow_dispatch' && inputs.econt_demo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php: '8.5'
+          coverage: none
+
+      - run: composer update --prefer-dist --no-interaction --no-progress
+
+      - name: Integration tests against demo.econt.com
+        env:
+          BG_COURIERS_ECONT_DEMO: '1'
+        run: vendor/bin/pest --group=integration

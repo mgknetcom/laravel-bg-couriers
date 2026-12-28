@@ -23,7 +23,7 @@ it('normalises Bulgarian phone numbers', function () {
 });
 
 it('hides phones and emails in text', function () {
-    $text = Redactor::text('Call +359 888 123 456 or 0888-123-457, write to ivan.petrov@example.bg. Order 12345.');
+    $text = Redactor::text('Call +359 888 123 456 or 0888-123-457, write to ivan.petrov@example.test. Order 12345.');
 
     expect($text)->toBe('Call ***456 or ***457, write to [email]. Order 12345.');
 });
