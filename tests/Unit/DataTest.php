@@ -3,6 +3,8 @@
 use Mgknetcom\BgCouriers\Data\Address;
 use Mgknetcom\BgCouriers\Data\Parcel;
 use Mgknetcom\BgCouriers\Data\Party;
+use Mgknetcom\BgCouriers\Data\PriceLine;
+use Mgknetcom\BgCouriers\Data\Quote;
 use Mgknetcom\BgCouriers\Data\ShipmentRequest;
 use Mgknetcom\BgCouriers\Enums\OfficeType;
 use Mgknetcom\BgCouriers\Enums\TrackingStatus;
@@ -54,4 +56,22 @@ it('joins block, entrance, floor, apartment and note into details', function () 
 it('knows final statuses', function () {
     expect(TrackingStatus::Delivered->isFinal())->toBeTrue()
         ->and(TrackingStatus::InTransit->isFinal())->toBeFalse();
+});
+
+it('keeps the price breakdown optional', function () {
+    $quote = new Quote('econt', 421);
+
+    expect($quote->delivery)->toBeNull()
+        ->and($quote->codFee)->toBeNull()
+        ->and($quote->insuranceFee)->toBeNull()
+        ->and($quote->vatCents)->toBeNull()
+        ->and($quote->hasBreakdown())->toBeFalse()
+        ->and((new Quote('speedy', 552, vatCents: 92))->hasBreakdown())->toBeTrue();
+});
+
+it('adds the VAT to a price line only when the rate is known', function () {
+    expect((new PriceLine(400, 20.0))->withVatCents())->toBe(480)
+        ->and((new PriceLine(55, 20.0))->withVatCents())->toBe(66)
+        ->and((new PriceLine(50, 0.0))->withVatCents())->toBe(50)
+        ->and((new PriceLine(378))->withVatCents())->toBeNull();
 });

@@ -49,6 +49,13 @@ All notable changes to this package are listed here. The format follows
   out or get a 5xx, `CourierUnavailable::$outcomeUnknown` is true because the courier may have done the
   work. `withoutRetries()` gives the same behaviour to raw write calls.
 - `BG_COURIERS_LIST_TIMEOUT` (default 120 seconds) for whole-country lists such as all Econt cities.
+- Price breakdown in `Quote`: `delivery`, `codFee` and `insuranceFee` (each a `PriceLine` in cents)
+  and `vatCents`, plus `hasBreakdown()`. Reason for the public API change: an app has to show the
+  customer what the delivery, the cash on delivery fee and the insurance cost, and until now only the
+  total was available without reading `$raw`. The new constructor arguments are optional and come
+  after `$raw`, so existing code keeps working. A field is null when the courier does not give that
+  part. `PriceLine::$vatPercent` is set when the courier gives the amount before VAT with its rate
+  (Speedy), and `PriceLine::withVatCents()` then gives the amount on the same basis as the total.
 
 - Recorded live tests (`tests/Live`, group `live`) for the public Econt demo: lists, streets and
   quarters, office and door quotes, create, label, tracking and delete, a two parcel door shipment
