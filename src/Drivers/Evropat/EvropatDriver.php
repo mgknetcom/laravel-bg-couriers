@@ -15,6 +15,7 @@ use Mgknetcom\BgCouriers\Data\Office;
 use Mgknetcom\BgCouriers\Data\Party;
 use Mgknetcom\BgCouriers\Data\Pickup;
 use Mgknetcom\BgCouriers\Data\PickupRequest;
+use Mgknetcom\BgCouriers\Data\PriceLine;
 use Mgknetcom\BgCouriers\Data\Quote;
 use Mgknetcom\BgCouriers\Data\Shipment;
 use Mgknetcom\BgCouriers\Data\ShipmentRequest;
@@ -313,7 +314,21 @@ class EvropatDriver extends AbstractDriver
             default => [$data['price'] ?? null, (string) self::str($data['mainCurrency'] ?? null)],
         };
 
-        return new Quote($this->name(), Money::toCents(self::float($price) ?? 0), $currency, $serviceCode, raw: $data);
+        // The service prices are only in the main currency, so they are used only when that is EUR.
+        $line = fn (string $key): ?PriceLine => $euro($data['mainCurrency'] ?? 'EUR') && self::float($data[$key] ?? null) !== null
+            ? new PriceLine(Money::toCents(self::float($data[$key])))
+            : null;
+
+        return new Quote(
+            courier: $this->name(),
+            priceCents: Money::toCents(self::float($price) ?? 0),
+            currency: $currency,
+            serviceCode: $serviceCode,
+            raw: $data,
+            delivery: $line('mainServicePrice'),
+            codFee: $line('cashOnDeliveryPrice'),
+            insuranceFee: $line('insurancePrice'),
+        );
     }
 
     /**

@@ -109,7 +109,8 @@ it('quotes office to door with the EUR price and finds the sender city from its 
 
     $quote = BgCouriers::driver('evropat')->quote(evropatDoorRequest());
 
-    expect($quote->priceCents)->toBe(609)->and($quote->currency)->toBe('EUR');
+    expect($quote->priceCents)->toBe(609)->and($quote->currency)->toBe('EUR')
+        ->and($quote->hasBreakdown())->toBeFalse();
 
     Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/calculateprice')
         && $r['fromDestID'] === 3792
@@ -130,7 +131,12 @@ it('reads the main price when it is already in EUR', function () {
         'sender' => Party::atAddress('Test Sender', '0880000001', new Address('Пловдив', cityId: '3792', street: 'ул. Пример', streetNo: '1')),
     ]));
 
-    expect($quote->priceCents)->toBe(645);
+    expect($quote->priceCents)->toBe(645)
+        ->and($quote->delivery?->amountCents)->toBe(500)
+        ->and($quote->delivery?->vatPercent)->toBeNull()
+        ->and($quote->codFee?->amountCents)->toBe(40)
+        ->and($quote->insuranceFee?->amountCents)->toBe(10)
+        ->and($quote->vatCents)->toBeNull();
 });
 
 it('creates a waybill with the building details and reads the extended answer', function () {
