@@ -7,13 +7,18 @@ use Closure;
 use Mgknetcom\BgCouriers\Contracts\Courier;
 use Mgknetcom\BgCouriers\Data\City;
 use Mgknetcom\BgCouriers\Data\Label;
+use Mgknetcom\BgCouriers\Data\Limits;
 use Mgknetcom\BgCouriers\Data\Office;
+use Mgknetcom\BgCouriers\Data\Pickup;
+use Mgknetcom\BgCouriers\Data\PickupRequest;
 use Mgknetcom\BgCouriers\Data\Quote;
 use Mgknetcom\BgCouriers\Data\Shipment;
 use Mgknetcom\BgCouriers\Data\ShipmentRequest;
+use Mgknetcom\BgCouriers\Data\Street;
 use Mgknetcom\BgCouriers\Data\TrackingEvent;
 use Mgknetcom\BgCouriers\Enums\Capability;
 use Mgknetcom\BgCouriers\Enums\OfficeType;
+use Mgknetcom\BgCouriers\Enums\PaperSize;
 use Mgknetcom\BgCouriers\Enums\TrackingStatus;
 use Mgknetcom\BgCouriers\Exceptions\UnsupportedOperation;
 use PHPUnit\Framework\Assert;
@@ -54,9 +59,18 @@ class FakeCourier implements Courier
 
     private int $sequence = 0;
 
+    /** @var list<Street> */
+    private array $streets = [];
+
+    private Limits $limits;
+
+    /** @var list<array{courier: string, request: PickupRequest, pickup: Pickup}> */
+    private array $pickups = [];
+
     public function __construct()
     {
         $this->capabilities = Capability::cases();
+        $this->limits = new Limits;
     }
 
     /** Called by the manager so recorded data knows which courier was asked. */
@@ -139,6 +153,39 @@ class FakeCourier implements Courier
         return $this;
     }
 
+    /**
+     * @param  list<Street>  $streets
+     */
+    public function withStreets(array $streets): static
+    {
+        $this->streets = $streets;
+
+        return $this;
+    }
+
+    public function withLimits(Limits $limits): static
+    {
+        $this->limits = $limits;
+
+        return $this;
+    }
+
+    public function limits(): Limits
+    {
+        return $this->limits;
+    }
+
+    public function streets(string $cityId, string $query = '', int $limit = 20): array
+    {
+        $this->guard(Capability::Streets);
+
+        return array_slice(array_values(array_filter(
+            $this->streets,
+            fn (Street $street): bool => ($street->cityId === null || $street->cityId === $cityId)
+                && ($query === '' || mb_stripos($street->name, $query) !== false),
+        )), 0, $limit);
+    }
+
     public function cities(string $query, int $limit = 20): array
     {
         $this->guard(Capability::Cities);
@@ -190,11 +237,39 @@ class FakeCourier implements Courier
         return $shipment;
     }
 
-    public function label(string $trackingNumber): Label
+    public function label(string $trackingNumber, ?PaperSize $size = null): Label
     {
         $this->guard(Capability::Label);
 
         return new Label($this->name, $trackingNumber, "%PDF-1.4\n% fake label for {$trackingNumber}\n%%EOF\n");
+    }
+
+    public function labels(array $trackingNumbers, ?PaperSize $size = null): array
+    {
+        return array_map(fn (string $number): Label => $this->label($number, $size), $trackingNumbers);
+    }
+
+    public function requestPickup(PickupRequest $request): Pickup
+    {
+        $this->guard(Capability::Pickup);
+
+        $pickup = new Pickup($this->name, sprintf('PICKUP%06d', count($this->pickups) + 1), $request->trackingNumbers, $request->from(), $request->until());
+        $this->pickups[] = ['courier' => $this->name, 'request' => $request, 'pickup' => $pickup];
+
+        return $pickup;
+    }
+
+    /**
+     * @param  (Closure(PickupRequest, string): bool)|null  $callback  gets the request and the courier name
+     */
+    public function assertPickupRequested(?Closure $callback = null, int $times = 1): void
+    {
+        $matching = array_filter(
+            $this->pickups,
+            fn (array $row): bool => $callback === null || $callback($row['request'], $row['courier']),
+        );
+
+        Assert::assertCount($times, $matching, sprintf('Expected %d matching pickup request(s), found %d.', $times, count($matching)));
     }
 
     public function track(string $trackingNumber): array

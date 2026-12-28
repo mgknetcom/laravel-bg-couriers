@@ -66,6 +66,8 @@ return [
             // "cash" or "credit" (credit needs a contract with Econt).
             'sender_payment_method' => env('ECONT_SENDER_PAYMENT_METHOD', 'cash'),
             'shipment_type' => 'pack',
+            // Your cash on delivery pay-out agreement code (cdPayOptionsTemplate), when you have one.
+            'cd_agreement' => env('ECONT_CD_AGREEMENT'),
         ],
 
         'speedy' => [

@@ -7,18 +7,23 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Str;
 use Mgknetcom\BgCouriers\Data\Label;
+use Mgknetcom\BgCouriers\Data\Limits;
 use Mgknetcom\BgCouriers\Data\Office;
 use Mgknetcom\BgCouriers\Data\Party;
+use Mgknetcom\BgCouriers\Data\Quote;
 use Mgknetcom\BgCouriers\Data\Shipment;
 use Mgknetcom\BgCouriers\Data\ShipmentRequest;
 use Mgknetcom\BgCouriers\Data\TrackingEvent;
 use Mgknetcom\BgCouriers\Drivers\AbstractDriver;
 use Mgknetcom\BgCouriers\Drivers\Concerns\CachesAccessToken;
 use Mgknetcom\BgCouriers\Enums\Capability;
+use Mgknetcom\BgCouriers\Enums\Destination;
 use Mgknetcom\BgCouriers\Enums\OfficeType;
+use Mgknetcom\BgCouriers\Enums\PaperSize;
 use Mgknetcom\BgCouriers\Enums\TrackingStatus;
 use Mgknetcom\BgCouriers\Exceptions\AuthenticationFailed;
 use Mgknetcom\BgCouriers\Exceptions\MissingConfiguration;
+use Mgknetcom\BgCouriers\Exceptions\UnsupportedOperation;
 use Mgknetcom\BgCouriers\Exceptions\ValidationFailed;
 use Mgknetcom\BgCouriers\Support\Money;
 use Mgknetcom\BgCouriers\Support\Phone;
@@ -125,7 +130,24 @@ class BoxNowDriver extends AbstractDriver
         );
     }
 
-    public function label(string $trackingNumber): Label
+    /** Lockers only, 20 kg and the largest box (36 x 45 x 60 cm), from the partner API manual. */
+    public function limits(): Limits
+    {
+        return new Limits(
+            destinations: [Destination::Locker],
+            maxWeightKg: 20.0,
+            maxSizeCm: [36, 45, 60],
+            flatPrice: true,
+        );
+    }
+
+    public function quote(ShipmentRequest $request): Quote
+    {
+        throw UnsupportedOperation::for($this->name(), Capability::Quote, 'BOX NOW has no price API; prices come from your contract, so set a flat price in the app.');
+    }
+
+    /** BOX NOW prints one label size, so the paper size is not used. */
+    public function label(string $trackingNumber, ?PaperSize $size = null): Label
     {
         $response = $this->authorized(fn (PendingRequest $http): Response => $http
             ->accept('application/pdf')
@@ -269,7 +291,7 @@ class BoxNowDriver extends AbstractDriver
         return match ($type) {
             'new' => TrackingStatus::Created,
             'in-depot', 'in-transit', 'wait-for-load', 'accepted-to-locker', 'accepted-for-return' => TrackingStatus::InTransit,
-            'final-destination' => TrackingStatus::ReadyForPickup,
+            'final-destination' => TrackingStatus::AtOffice,
             'delivered' => TrackingStatus::Delivered,
             'returned', 'expired-return' => TrackingStatus::Returned,
             'canceled', 'cancelled', 'cancelled-return' => TrackingStatus::Cancelled,

@@ -136,7 +136,7 @@ it('tracks a parcel oldest first', function () {
     expect(array_map(fn ($e) => $e->status, $events))->toBe([
         TrackingStatus::Created,
         TrackingStatus::InTransit,
-        TrackingStatus::ReadyForPickup,
+        TrackingStatus::AtOffice,
         TrackingStatus::Delivered,
     ])
         ->and($events[3]->location)->toBe('BOX NOW Витоша');

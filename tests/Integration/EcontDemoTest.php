@@ -91,6 +91,32 @@ it('quotes a door delivery with the receiver paying', function () {
     expect(BgCouriers::driver('econt')->quote($request)->priceCents)->toBeGreaterThan(0);
 });
 
+it('lists streets of Ruse and quotes a door delivery with building details and two parcels', function () {
+    $econt = BgCouriers::driver('econt');
+    $street = $econt->streets('35', 'Борисова')[0];
+
+    $request = new ShipmentRequest(
+        sender: Party::atOffice('Test Sender', '0880000001', '9035'),
+        receiver: Party::atAddress('Test Receiver', '0880000002', new Address(
+            cityName: 'Русе',
+            postCode: '7000',
+            street: $street->name,
+            streetNo: '10',
+            block: '5',
+            entrance: 'А',
+            floor: '3',
+            apartment: '12',
+            cityId: '35',
+        )),
+        parcels: [new Parcel(1.0), new Parcel(2.0)],
+        codAmountCents: 3000,
+        declaredValueCents: 3000,
+    );
+
+    expect($street->name)->toContain('Борисова')
+        ->and($econt->quote($request)->priceCents)->toBeGreaterThan(0);
+});
+
 it('returns field errors from the demo', function () {
     $request = new ShipmentRequest(
         sender: Party::atOffice('Test Sender', '0880000001', '9035'),

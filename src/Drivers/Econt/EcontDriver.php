@@ -10,14 +10,19 @@ use Mgknetcom\BgCouriers\Data\City;
 use Mgknetcom\BgCouriers\Data\Label;
 use Mgknetcom\BgCouriers\Data\Office;
 use Mgknetcom\BgCouriers\Data\Party;
+use Mgknetcom\BgCouriers\Data\Pickup;
+use Mgknetcom\BgCouriers\Data\PickupRequest;
 use Mgknetcom\BgCouriers\Data\Quote;
 use Mgknetcom\BgCouriers\Data\Shipment;
 use Mgknetcom\BgCouriers\Data\ShipmentRequest;
+use Mgknetcom\BgCouriers\Data\Street;
 use Mgknetcom\BgCouriers\Data\TrackingEvent;
 use Mgknetcom\BgCouriers\Drivers\AbstractDriver;
 use Mgknetcom\BgCouriers\Enums\Capability;
 use Mgknetcom\BgCouriers\Enums\OfficeType;
+use Mgknetcom\BgCouriers\Enums\PaperSize;
 use Mgknetcom\BgCouriers\Enums\Payer;
+use Mgknetcom\BgCouriers\Enums\StreetType;
 use Mgknetcom\BgCouriers\Enums\TrackingStatus;
 use Mgknetcom\BgCouriers\Exceptions\AuthenticationFailed;
 use Mgknetcom\BgCouriers\Exceptions\CourierUnavailable;
@@ -45,6 +50,7 @@ class EcontDriver extends AbstractDriver
     {
         return [
             Capability::Cities,
+            Capability::Streets,
             Capability::Offices,
             Capability::Lockers,
             Capability::Quote,
@@ -52,6 +58,7 @@ class EcontDriver extends AbstractDriver
             Capability::Label,
             Capability::Tracking,
             Capability::Cancel,
+            Capability::Pickup,
         ];
     }
 
@@ -133,7 +140,57 @@ class EcontDriver extends AbstractDriver
         );
     }
 
-    public function label(string $trackingNumber): Label
+    /** Streets and quarters of a city, from getStreets and getQuarters, cached per city. */
+    public function streets(string $cityId, string $query = '', int $limit = 20): array
+    {
+        $all = $this->remember('streets:'.$cityId, function () use ($cityId): array {
+            $streets = $this->call('Nomenclatures/NomenclaturesService.getStreets.json', ['cityID' => (int) $cityId]);
+            $quarters = $this->call('Nomenclatures/NomenclaturesService.getQuarters.json', ['cityID' => (int) $cityId]);
+
+            return [
+                ...array_map(fn (array $row): Street => $this->mapStreet($row, StreetType::Street, $cityId), self::rows($streets['streets'] ?? [])),
+                ...array_map(fn (array $row): Street => $this->mapStreet($row, StreetType::Quarter, $cityId), self::rows($quarters['quarters'] ?? [])),
+            ];
+        });
+
+        return self::filterStreets($all, $query, $limit);
+    }
+
+    /**
+     * Econt needs the contact (name, phone and address) of the place to visit.
+     */
+    public function requestPickup(PickupRequest $request): Pickup
+    {
+        $contact = $request->contact;
+
+        if ($contact === null || $contact->address === null) {
+            throw new ValidationFailed($this->name(), 'Econt needs a contact with an address for a courier request.', ['senderAddress' => 'required']);
+        }
+
+        $payload = self::filled([
+            'requestTimeFrom' => $request->from(),
+            'requestTimeTo' => $request->until(),
+            'shipmentType' => strtoupper((string) self::str($this->config('shipment_type', 'pack'))),
+            'shipmentPackCount' => $request->parcels,
+            'shipmentWeight' => $request->weightKg,
+            'senderClient' => $this->client($contact),
+            'senderAddress' => $this->place('sender', $contact)['senderAddress'] ?? [],
+            'attachShipments' => $request->trackingNumbers,
+        ]);
+
+        $payload = self::assoc(array_replace_recursive($payload, $request->options));
+        $data = $this->withoutRetries(fn (): array => $this->call('Shipments/ShipmentService.requestCourier.json', $payload));
+        $id = self::str($data['courierRequestID'] ?? null);
+
+        if ($id === null) {
+            throw new ValidationFailed($this->name(), 'Econt did not return a courier request id.');
+        }
+
+        return new Pickup($this->name(), $id, $request->trackingNumbers, $request->from(), $request->until(), $data);
+    }
+
+    /** Econt prints its own label format, so the paper size is not used. */
+    public function label(string $trackingNumber, ?PaperSize $size = null): Label
     {
         $status = $this->status($trackingNumber);
         $url = self::str($status['pdfURL'] ?? null);
@@ -396,6 +453,22 @@ class EcontDriver extends AbstractDriver
         );
     }
 
+    /**
+     * @param  array<string, mixed>  $row
+     */
+    private function mapStreet(array $row, StreetType $type, string $cityId): Street
+    {
+        return new Street(
+            courier: $this->name(),
+            id: (string) self::str($row['id'] ?? null),
+            name: (string) self::str($row['name'] ?? null),
+            cityId: self::str($row['cityID'] ?? null) ?? $cityId,
+            type: $type,
+            nameEn: self::str($row['nameEn'] ?? null),
+            raw: $row,
+        );
+    }
+
     private function mapStatus(?string $type): TrackingStatus
     {
         return match ($type) {
@@ -403,10 +476,11 @@ class EcontDriver extends AbstractDriver
             'courier', 'courier_direction', 'office', 'arrival_departure_from_hub', 'in_pickup_courier',
             'in_pickup_office', 'instruction', 'redirect' => TrackingStatus::InTransit,
             'in_delivery_courier' => TrackingStatus::OutForDelivery,
-            'in_delivery_office' => TrackingStatus::ReadyForPickup,
+            'in_delivery_office' => TrackingStatus::AtOffice,
             'client' => TrackingStatus::Delivered,
             'first_try', 'second_try', 'failed_delivery' => TrackingStatus::FailedAttempt,
             'return', 'is_returning_to_sender', 'returned_to_sender' => TrackingStatus::Returned,
+            'destroy' => TrackingStatus::Cancelled,
             default => TrackingStatus::Unknown,
         };
     }
@@ -451,6 +525,10 @@ class EcontDriver extends AbstractDriver
             $services['cdAmount'] = Money::fromCents((int) $request->codAmountCents);
             $services['cdType'] = 'get';
             $services['cdCurrency'] = $request->currency;
+
+            if (($agreement = self::str($this->config('cd_agreement'))) !== null) {
+                $services['cdPayOptionsTemplate'] = $agreement;
+            }
         }
 
         if ($request->hasDeclaredValue()) {
@@ -527,7 +605,7 @@ class EcontDriver extends AbstractDriver
             'quarter' => $address->quarter,
             'street' => $address->street,
             'num' => $address->streetNo,
-            'other' => $address->details,
+            'other' => $address->details(),
         ])];
     }
 }

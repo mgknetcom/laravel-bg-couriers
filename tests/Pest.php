@@ -61,7 +61,7 @@ function addressRequest(array $overrides = []): ShipmentRequest
             postCode: '7000',
             street: 'ул. Александровска',
             streetNo: '1',
-            details: 'ет. 2',
+            floor: '2',
             cityId: '35',
         )),
         'parcels' => [new Parcel(2.0, 30, 20, 10)],

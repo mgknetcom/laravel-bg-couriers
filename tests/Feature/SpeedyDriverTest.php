@@ -137,7 +137,7 @@ it('creates a shipment to an address', function () {
                 'siteId' => 35,
                 'streetName' => 'ул. Александровска',
                 'streetNo' => '1',
-                'addressNote' => 'ет. 2',
+                'floorNo' => '2',
             ]
             && $r['content']['parcels'] === [['seqNo' => 1, 'weight' => 2.0, 'size' => ['width' => 30, 'height' => 20, 'depth' => 10]]]
             && $r['content']['package'] === 'BOX'
@@ -187,7 +187,7 @@ it('maps tracking operation codes', function () {
     expect(array_map(fn ($e) => $e->status, $events))->toBe([
         TrackingStatus::Created,
         TrackingStatus::InTransit,
-        TrackingStatus::ReadyForPickup,
+        TrackingStatus::AtOffice,
         TrackingStatus::Delivered,
     ])
         ->and($events[3]->code)->toBe('-14')

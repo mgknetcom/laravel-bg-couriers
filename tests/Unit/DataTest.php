@@ -39,8 +39,16 @@ it('sums the weight and knows about cod', function () {
 });
 
 it('joins an address line', function () {
-    expect((new Address('Русе', street: 'ул. Борисова', streetNo: '10', details: 'вх. А', quarter: 'Център'))->line())
+    expect((new Address('Русе', street: 'ул. Борисова', streetNo: '10', entrance: 'А', quarter: 'Център'))->line())
         ->toBe('Център ул. Борисова 10 вх. А');
+});
+
+it('joins block, entrance, floor, apartment and note into details', function () {
+    $address = new Address('София', quarter: 'Младост 1', block: '12', entrance: 'Б', floor: '3', apartment: '45', note: 'звънец 45');
+
+    expect($address->details())->toBe('бл. 12, вх. Б, ет. 3, ап. 45, звънец 45')
+        ->and($address->line())->toBe('Младост 1 бл. 12, вх. Б, ет. 3, ап. 45, звънец 45')
+        ->and((new Address('София'))->details())->toBeNull();
 });
 
 it('knows final statuses', function () {

@@ -4,10 +4,12 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Mgknetcom\BgCouriers\Data\Address;
 use Mgknetcom\BgCouriers\Data\Party;
+use Mgknetcom\BgCouriers\Data\PickupRequest;
 use Mgknetcom\BgCouriers\Enums\Capability;
 use Mgknetcom\BgCouriers\Enums\TrackingStatus;
 use Mgknetcom\BgCouriers\Exceptions\AuthenticationFailed;
 use Mgknetcom\BgCouriers\Exceptions\MissingConfiguration;
+use Mgknetcom\BgCouriers\Exceptions\UnsupportedOperation;
 use Mgknetcom\BgCouriers\Exceptions\ValidationFailed;
 use Mgknetcom\BgCouriers\Facades\BgCouriers;
 
@@ -18,9 +20,17 @@ function samedayFake(array $routes): void
     Http::fake([SAMEDAY.'authenticate' => jsonResponse('sameday/auth.json')] + $routes);
 }
 
-it('supports every common operation', function () {
-    expect(BgCouriers::driver('sameday')->capabilities())->toHaveCount(count(Capability::cases()));
+it('supports every operation except streets and a separate pickup request', function () {
+    $sameday = BgCouriers::driver('sameday');
+
+    expect($sameday->capabilities())->toHaveCount(count(Capability::cases()) - 2)
+        ->and($sameday->supports(Capability::Streets))->toBeFalse()
+        ->and($sameday->limits()->pickupWithShipment)->toBeTrue();
 });
+
+it('explains that the AWB already books the collection', function () {
+    BgCouriers::driver('sameday')->requestPickup(new PickupRequest(new DateTimeImmutable('2027-01-05')));
+})->throws(UnsupportedOperation::class, 'Creating the AWB already books the collection');
 
 it('authenticates with headers and searches cities', function () {
     samedayFake([SAMEDAY.'geolocation/city*' => jsonResponse('sameday/cities.json')]);

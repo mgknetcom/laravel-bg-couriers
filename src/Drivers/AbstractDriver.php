@@ -11,11 +11,16 @@ use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Mgknetcom\BgCouriers\Contracts\Courier;
 use Mgknetcom\BgCouriers\Data\Label;
+use Mgknetcom\BgCouriers\Data\Limits;
+use Mgknetcom\BgCouriers\Data\Pickup;
+use Mgknetcom\BgCouriers\Data\PickupRequest;
 use Mgknetcom\BgCouriers\Data\Quote;
 use Mgknetcom\BgCouriers\Data\Shipment;
 use Mgknetcom\BgCouriers\Data\ShipmentRequest;
+use Mgknetcom\BgCouriers\Data\Street;
 use Mgknetcom\BgCouriers\Data\TrackingEvent;
 use Mgknetcom\BgCouriers\Enums\Capability;
+use Mgknetcom\BgCouriers\Enums\PaperSize;
 use Mgknetcom\BgCouriers\Exceptions\AuthenticationFailed;
 use Mgknetcom\BgCouriers\Exceptions\CourierUnavailable;
 use Mgknetcom\BgCouriers\Exceptions\MissingConfiguration;
@@ -47,9 +52,19 @@ abstract class AbstractDriver implements Courier
         return in_array($capability, $this->capabilities(), true);
     }
 
+    public function limits(): Limits
+    {
+        return new Limits;
+    }
+
     public function cities(string $query, int $limit = 20): array
     {
         throw UnsupportedOperation::for($this->name(), Capability::Cities);
+    }
+
+    public function streets(string $cityId, string $query = '', int $limit = 20): array
+    {
+        throw UnsupportedOperation::for($this->name(), Capability::Streets);
     }
 
     public function offices(?string $cityId = null): array
@@ -72,9 +87,15 @@ abstract class AbstractDriver implements Courier
         throw UnsupportedOperation::for($this->name(), Capability::CreateShipment);
     }
 
-    public function label(string $trackingNumber): Label
+    public function label(string $trackingNumber, ?PaperSize $size = null): Label
     {
         throw UnsupportedOperation::for($this->name(), Capability::Label);
+    }
+
+    /** One label per shipment. Drivers with a bulk print endpoint override this. */
+    public function labels(array $trackingNumbers, ?PaperSize $size = null): array
+    {
+        return array_map(fn (string $number): Label => $this->label($number, $size), $trackingNumbers);
     }
 
     public function track(string $trackingNumber): array
@@ -85,6 +106,34 @@ abstract class AbstractDriver implements Courier
     public function cancel(string $trackingNumber): void
     {
         throw UnsupportedOperation::for($this->name(), Capability::Cancel);
+    }
+
+    public function requestPickup(PickupRequest $request): Pickup
+    {
+        throw UnsupportedOperation::for($this->name(), Capability::Pickup);
+    }
+
+    /** The paper size asked for, or the driver's configured default. */
+    protected function paperSize(?PaperSize $size, PaperSize $default = PaperSize::A6): PaperSize
+    {
+        return $size ?? PaperSize::tryFrom(strtoupper((string) self::str($this->config('paper_size')))) ?? $default;
+    }
+
+    /**
+     * Local "contains" filter and limit for street lists.
+     *
+     * @param  list<Street>  $streets
+     * @return list<Street>
+     */
+    protected static function filterStreets(array $streets, string $query, int $limit): array
+    {
+        $query = trim($query);
+
+        if ($query !== '') {
+            $streets = array_values(array_filter($streets, fn (Street $street): bool => self::matches($street->name, $query) || self::matches($street->nameEn, $query)));
+        }
+
+        return array_slice($streets, 0, max(1, $limit));
     }
 
     /**

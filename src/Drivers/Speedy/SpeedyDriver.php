@@ -11,13 +11,17 @@ use Mgknetcom\BgCouriers\Data\Label;
 use Mgknetcom\BgCouriers\Data\Office;
 use Mgknetcom\BgCouriers\Data\Parcel;
 use Mgknetcom\BgCouriers\Data\Party;
+use Mgknetcom\BgCouriers\Data\Pickup;
+use Mgknetcom\BgCouriers\Data\PickupRequest;
 use Mgknetcom\BgCouriers\Data\Quote;
 use Mgknetcom\BgCouriers\Data\Shipment;
 use Mgknetcom\BgCouriers\Data\ShipmentRequest;
+use Mgknetcom\BgCouriers\Data\Street;
 use Mgknetcom\BgCouriers\Data\TrackingEvent;
 use Mgknetcom\BgCouriers\Drivers\AbstractDriver;
 use Mgknetcom\BgCouriers\Enums\Capability;
 use Mgknetcom\BgCouriers\Enums\OfficeType;
+use Mgknetcom\BgCouriers\Enums\PaperSize;
 use Mgknetcom\BgCouriers\Enums\Payer;
 use Mgknetcom\BgCouriers\Enums\TrackingStatus;
 use Mgknetcom\BgCouriers\Exceptions\AuthenticationFailed;
@@ -43,6 +47,7 @@ class SpeedyDriver extends AbstractDriver
     {
         return [
             Capability::Cities,
+            Capability::Streets,
             Capability::Offices,
             Capability::Lockers,
             Capability::Quote,
@@ -50,6 +55,7 @@ class SpeedyDriver extends AbstractDriver
             Capability::Label,
             Capability::Tracking,
             Capability::Cancel,
+            Capability::Pickup,
         ];
     }
 
@@ -161,15 +167,42 @@ class SpeedyDriver extends AbstractDriver
         );
     }
 
-    public function label(string $trackingNumber): Label
+    /** Search streets of a Speedy site. Speedy returns at most 10 matches. */
+    public function streets(string $cityId, string $query = '', int $limit = 20): array
     {
+        $data = $this->call('location/street', self::filled(['siteId' => (int) $cityId, 'name' => trim($query)]));
+
+        $streets = array_map(fn (array $row): Street => new Street(
+            courier: $this->name(),
+            id: (string) self::str($row['id'] ?? null),
+            name: trim(self::str($row['type'] ?? null).' '.self::str($row['name'] ?? null)),
+            cityId: self::str($row['siteId'] ?? null) ?? $cityId,
+            nameEn: self::str($row['nameEn'] ?? null),
+            raw: $row,
+        ), self::rows($data['streets'] ?? []));
+
+        return array_slice($streets, 0, max(1, $limit));
+    }
+
+    public function label(string $trackingNumber, ?PaperSize $size = null): Label
+    {
+        return $this->labels([$trackingNumber], $size)[0];
+    }
+
+    /** One print request for all shipments: Speedy returns a single PDF. */
+    public function labels(array $trackingNumbers, ?PaperSize $size = null): array
+    {
+        if ($trackingNumbers === []) {
+            return [];
+        }
+
         $response = $this->send(fn (PendingRequest $http): Response => $http
             ->accept('application/pdf, application/json')
             ->asJson()
             ->post('print', $this->auth() + [
                 'format' => 'pdf',
-                'paperSize' => $this->config('paper_size', 'A6'),
-                'parcels' => [['parcel' => ['id' => $trackingNumber]]],
+                'paperSize' => $this->paperSize($size)->value,
+                'parcels' => array_map(fn (string $id): array => ['parcel' => ['id' => $id]], $trackingNumbers),
             ]));
 
         if (str_contains((string) $response->header('Content-Type'), 'json') || ! $response->successful()) {
@@ -178,7 +211,42 @@ class SpeedyDriver extends AbstractDriver
             throw new ValidationFailed($this->name(), 'Speedy did not return a PDF label.');
         }
 
-        return new Label($this->name(), $trackingNumber, $response->body());
+        return [new Label($this->name(), $trackingNumbers[0], $response->body(), trackingNumbers: count($trackingNumbers) > 1 ? $trackingNumbers : [])];
+    }
+
+    /**
+     * Books a visit for the given shipments (or all shipments of the user when none are given).
+     */
+    public function requestPickup(PickupRequest $request): Pickup
+    {
+        $payload = self::filled([
+            'pickupDateTime' => $request->date->format('Y-m-d').'T'.$request->readyFrom.':00'.$request->date->format('O'),
+            'autoAdjustPickupDate' => true,
+            'pickupScope' => $request->trackingNumbers === [] ? 'ALL_CREATED_BY_LOGGED_USER' : 'EXPLICIT_SHIPMENT_ID_LIST',
+            'explicitShipmentIdList' => $request->trackingNumbers,
+            'visitEndTime' => $request->readyUntil,
+            'contactName' => $request->contact?->name,
+            'phoneNumber' => $request->contact !== null ? ['number' => Phone::clean($request->contact->phone)] : null,
+        ]);
+
+        $payload = self::assoc(array_replace_recursive($payload, $request->options));
+        $data = $this->withoutRetries(fn (): array => $this->call('pickup', $payload));
+        $order = self::rows($data['orders'] ?? [])[0] ?? null;
+
+        if ($order === null || self::str($order['id'] ?? null) === null) {
+            throw new ValidationFailed($this->name(), 'Speedy did not return a pickup order.');
+        }
+
+        $shipments = array_values(array_filter(array_map(self::str(...), is_array($order['shipmentIds'] ?? null) ? $order['shipmentIds'] : [])));
+
+        return new Pickup(
+            courier: $this->name(),
+            id: (string) self::str($order['id']),
+            trackingNumbers: $shipments === [] ? $request->trackingNumbers : $shipments,
+            from: self::str($order['pickupPeriodFrom'] ?? null),
+            until: self::str($order['pickupPeriodTo'] ?? null),
+            raw: $data,
+        );
     }
 
     public function track(string $trackingNumber): array
@@ -355,7 +423,7 @@ class SpeedyDriver extends AbstractDriver
             148 => TrackingStatus::Created,
             1, 2, 11, 21, 38, 39, 115, 116, 152, 176, 217 => TrackingStatus::InTransit,
             12 => TrackingStatus::OutForDelivery,
-            134, 1134 => TrackingStatus::ReadyForPickup,
+            134, 1134 => TrackingStatus::AtOffice,
             -14 => TrackingStatus::Delivered,
             44, 69, 136, 164, 169, 181, 190 => TrackingStatus::FailedAttempt,
             111, 123, 124 => TrackingStatus::Returned,
@@ -551,10 +619,16 @@ class SpeedyDriver extends AbstractDriver
     private function address(Address $address): array
     {
         return self::filled($this->location($address) + [
-            'streetName' => $address->street,
+            'streetId' => $address->streetId !== null ? (int) $address->streetId : null,
+            'streetName' => $address->streetId === null ? $address->street : null,
             'streetNo' => $address->streetNo,
-            'complexName' => $address->quarter,
-            'addressNote' => $address->details,
+            'complexId' => $address->quarterId !== null ? (int) $address->quarterId : null,
+            'complexName' => $address->quarterId === null ? $address->quarter : null,
+            'blockNo' => $address->block,
+            'entranceNo' => $address->entrance,
+            'floorNo' => $address->floor,
+            'apartmentNo' => $address->apartment,
+            'addressNote' => $address->note,
         ]);
     }
 }

@@ -21,12 +21,32 @@ All notable changes to this package are listed here. The format follows
 - Sameday driver on the Bulgarian hosts, built from the endpoints of the official SDK.
 - Cache for offices, lockers and city lists with a configurable TTL.
 - In-memory fake courier with assertions for application tests.
+- `streets($cityId, $query)` with a `Street` DTO (streets and quarters) for Econt and Speedy.
+- `Address` has structured `block`, `entrance`, `floor`, `apartment` and `note` fields, plus `streetId`
+  and `quarterId` for couriers with a street list. Speedy gets them as separate fields, Econt as one
+  "other" text.
+- `requestPickup(PickupRequest)` returns a `Pickup` (Econt and Speedy). Sameday throws
+  `UnsupportedOperation` with the reason: creating the AWB already books the collection.
+- `labels($trackingNumbers, $size)` for many labels at once, and a `PaperSize` (A4, A6) argument on
+  `label()`. Speedy prints all of them in one PDF (`Label::covers()` lists the shipments); the other
+  couriers return one PDF per shipment. Merging PDFs is left to the app.
+- `limits()` returns a `Limits` DTO: destinations, maximum weight, parcels and size, whether the
+  shipment already books the pickup and whether the price is flat. BOX NOW: lockers only, 20 kg,
+  36 x 45 x 60 cm, no price API.
+- `ECONT_CD_AGREEMENT`: your Econt cash on delivery pay-out agreement, sent as `cdPayOptionsTemplate`.
+- `UnsupportedOperation::for()` takes an optional reason.
+- Fake courier: `withStreets()`, `withLimits()`, `requestPickup()` and `assertPickupRequested()`.
 - Safe retry rule: only reads are retried. Create shipment and cancel are sent once; when they time
   out or get a 5xx, `CourierUnavailable::$outcomeUnknown` is true because the courier may have done the
   work. `withoutRetries()` gives the same behaviour to raw write calls.
 - `BG_COURIERS_LIST_TIMEOUT` (default 120 seconds) for whole-country lists such as all Econt cities.
 
 ### Changed
+
+- Breaking (beta): `TrackingStatus::ReadyForPickup` is now `AtOffice` (`at_office`), and there is a
+  new `Refused` status. `Address::$details` is replaced by the structured fields above and `note`.
+  `Courier` has new methods (`limits`, `streets`, `labels`, `requestPickup`) and `label()` takes an
+  optional `PaperSize`, so custom drivers should extend `AbstractDriver`.
 
 - Documentation split into `README.md` (English) and `README.bg.md` (Bulgarian), with the details in
   `docs/en` and `docs/bg`: one page per topic and one page per courier.

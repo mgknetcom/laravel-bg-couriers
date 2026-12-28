@@ -7,9 +7,12 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Mgknetcom\BgCouriers\Data\City;
 use Mgknetcom\BgCouriers\Data\Label;
+use Mgknetcom\BgCouriers\Data\Limits;
 use Mgknetcom\BgCouriers\Data\Office;
 use Mgknetcom\BgCouriers\Data\Parcel;
 use Mgknetcom\BgCouriers\Data\Party;
+use Mgknetcom\BgCouriers\Data\Pickup;
+use Mgknetcom\BgCouriers\Data\PickupRequest;
 use Mgknetcom\BgCouriers\Data\Quote;
 use Mgknetcom\BgCouriers\Data\Shipment;
 use Mgknetcom\BgCouriers\Data\ShipmentRequest;
@@ -18,8 +21,10 @@ use Mgknetcom\BgCouriers\Drivers\AbstractDriver;
 use Mgknetcom\BgCouriers\Drivers\Concerns\CachesAccessToken;
 use Mgknetcom\BgCouriers\Enums\Capability;
 use Mgknetcom\BgCouriers\Enums\OfficeType;
+use Mgknetcom\BgCouriers\Enums\PaperSize;
 use Mgknetcom\BgCouriers\Enums\TrackingStatus;
 use Mgknetcom\BgCouriers\Exceptions\AuthenticationFailed;
+use Mgknetcom\BgCouriers\Exceptions\UnsupportedOperation;
 use Mgknetcom\BgCouriers\Exceptions\ValidationFailed;
 use Mgknetcom\BgCouriers\Support\Money;
 use Mgknetcom\BgCouriers\Support\Phone;
@@ -151,12 +156,26 @@ class SamedayDriver extends AbstractDriver
         );
     }
 
-    public function label(string $trackingNumber): Label
+    public function limits(): Limits
     {
-        $size = $this->config('paper_size', 'A6');
+        return new Limits(pickupWithShipment: true);
+    }
+
+    /**
+     * Sameday has no separate courier request: creating the AWB books the collection from your
+     * pickup point (SAMEDAY_PICKUP_POINT_ID).
+     */
+    public function requestPickup(PickupRequest $request): Pickup
+    {
+        throw UnsupportedOperation::for($this->name(), Capability::Pickup, 'Creating the AWB already books the collection from your pickup point.');
+    }
+
+    public function label(string $trackingNumber, ?PaperSize $size = null): Label
+    {
+        $size = $this->paperSize($size)->value;
         $response = $this->authorized(fn (PendingRequest $http): Response => $http
             ->accept('application/pdf')
-            ->get('api/awb/download/'.rawurlencode($trackingNumber).'/'.(is_string($size) ? $size : 'A6')));
+            ->get('api/awb/download/'.rawurlencode($trackingNumber).'/'.$size));
 
         $this->handle($response);
 
@@ -374,9 +393,10 @@ class SamedayDriver extends AbstractDriver
             $text === '' => TrackingStatus::Unknown,
             (bool) preg_match('/анулир|cancel|anulat/u', $text) => TrackingStatus::Cancelled,
             (bool) preg_match('/върн|return|retur/u', $text) => TrackingStatus::Returned,
-            (bool) preg_match('/неуспеш|failed|nereusit|refuz|отказ/u', $text) => TrackingStatus::FailedAttempt,
+            (bool) preg_match('/отказ|refuz|refused/u', $text) => TrackingStatus::Refused,
+            (bool) preg_match('/неуспеш|failed|nereusit/u', $text) => TrackingStatus::FailedAttempt,
             (bool) preg_match('/доставен|delivered|livrat/u', $text) => TrackingStatus::Delivered,
-            (bool) preg_match('/easybox|locker|pudo|за получаване|ready for pick/u', $text) => TrackingStatus::ReadyForPickup,
+            (bool) preg_match('/easybox|locker|pudo|за получаване|ready for pick/u', $text) => TrackingStatus::AtOffice,
             (bool) preg_match('/в доставка|out for delivery|în livrare|in livrare/u', $text) => TrackingStatus::OutForDelivery,
             (bool) preg_match('/създаден|awb created|creat/u', $text) => TrackingStatus::Created,
             default => TrackingStatus::InTransit,

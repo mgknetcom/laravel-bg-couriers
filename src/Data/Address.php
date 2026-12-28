@@ -3,9 +3,8 @@
 namespace Mgknetcom\BgCouriers\Data;
 
 /**
- * A street address. Couriers identify cities by their own ids, so pass
- * cityId from the same courier's cities() when you have it; otherwise the
- * driver falls back to cityName plus postCode.
+ * A street address. Ids (cityId, streetId, quarterId) are the courier's own ids, from cities() and
+ * streets() of the same courier; couriers with a street list deliver more reliably with them.
  */
 final readonly class Address
 {
@@ -14,20 +13,44 @@ final readonly class Address
         public ?string $postCode = null,
         public ?string $street = null,
         public ?string $streetNo = null,
-        public ?string $details = null,
+        public ?string $block = null,
+        public ?string $entrance = null,
+        public ?string $floor = null,
+        public ?string $apartment = null,
+        public ?string $note = null,
         public ?string $cityId = null,
+        public ?string $streetId = null,
         public ?string $quarter = null,
+        public ?string $quarterId = null,
         public ?string $region = null,
         public string $countryCode = 'BG',
     ) {}
 
+    /** The whole address after the city, e.g. "Център ул. Борисова 10 бл. 5, вх. А". */
     public function line(): string
     {
-        return trim(implode(' ', array_filter([
-            $this->quarter,
-            $this->street,
-            $this->streetNo,
-            $this->details,
-        ], fn (?string $part): bool => $part !== null && $part !== '')));
+        return self::join(' ', [$this->quarter, $this->street, $this->streetNo, $this->details()]);
+    }
+
+    /** Block, entrance, floor, apartment and note, for couriers with one free text field. */
+    public function details(): ?string
+    {
+        $details = self::join(', ', [
+            $this->block !== null && $this->block !== '' ? 'бл. '.$this->block : null,
+            $this->entrance !== null && $this->entrance !== '' ? 'вх. '.$this->entrance : null,
+            $this->floor !== null && $this->floor !== '' ? 'ет. '.$this->floor : null,
+            $this->apartment !== null && $this->apartment !== '' ? 'ап. '.$this->apartment : null,
+            $this->note,
+        ]);
+
+        return $details === '' ? null : $details;
+    }
+
+    /**
+     * @param  list<?string>  $parts
+     */
+    private static function join(string $glue, array $parts): string
+    {
+        return trim(implode($glue, array_filter($parts, fn (?string $part): bool => $part !== null && trim($part) !== '')));
     }
 }
