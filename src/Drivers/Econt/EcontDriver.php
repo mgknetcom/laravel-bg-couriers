@@ -1,0 +1,541 @@
+<?php
+
+namespace Mgknetcom\BgCouriers\Drivers\Econt;
+
+use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
+use Mgknetcom\BgCouriers\Data\Address;
+use Mgknetcom\BgCouriers\Data\City;
+use Mgknetcom\BgCouriers\Data\Label;
+use Mgknetcom\BgCouriers\Data\Office;
+use Mgknetcom\BgCouriers\Data\Party;
+use Mgknetcom\BgCouriers\Data\Quote;
+use Mgknetcom\BgCouriers\Data\Shipment;
+use Mgknetcom\BgCouriers\Data\ShipmentRequest;
+use Mgknetcom\BgCouriers\Data\TrackingEvent;
+use Mgknetcom\BgCouriers\Drivers\AbstractDriver;
+use Mgknetcom\BgCouriers\Enums\Capability;
+use Mgknetcom\BgCouriers\Enums\OfficeType;
+use Mgknetcom\BgCouriers\Enums\Payer;
+use Mgknetcom\BgCouriers\Enums\TrackingStatus;
+use Mgknetcom\BgCouriers\Exceptions\AuthenticationFailed;
+use Mgknetcom\BgCouriers\Exceptions\CourierUnavailable;
+use Mgknetcom\BgCouriers\Exceptions\ValidationFailed;
+use Mgknetcom\BgCouriers\Support\Money;
+use Mgknetcom\BgCouriers\Support\Phone;
+
+/**
+ * Econt JSON API (https://ee.econt.com/services/). Every call is a POST with
+ * Basic auth. Errors come back with HTTP 517 and a nested Error object.
+ */
+class EcontDriver extends AbstractDriver
+{
+    /** HTTP status Econt uses for business errors. Not retried. */
+    private const ERROR_STATUS = 517;
+
+    private const TIMEZONE = 'Europe/Sofia';
+
+    public function name(): string
+    {
+        return 'econt';
+    }
+
+    public function capabilities(): array
+    {
+        return [
+            Capability::Cities,
+            Capability::Offices,
+            Capability::Lockers,
+            Capability::Quote,
+            Capability::CreateShipment,
+            Capability::Label,
+            Capability::Tracking,
+            Capability::Cancel,
+        ];
+    }
+
+    protected function baseUrl(): string
+    {
+        return $this->urlFor();
+    }
+
+    protected function shouldRetry(Response $response): bool
+    {
+        return $response->serverError() && $response->status() !== self::ERROR_STATUS;
+    }
+
+    public function cities(string $query, int $limit = 20): array
+    {
+        $query = trim($query);
+
+        if ($query === '') {
+            return [];
+        }
+
+        $found = array_filter(
+            $this->allCities(),
+            fn (City $city): bool => $city->postCode === $query
+                || self::matches($city->name, $query)
+                || self::matches($city->nameEn, $query),
+        );
+
+        // Exact and prefix matches first, the way people expect a search box to work.
+        usort($found, function (City $a, City $b) use ($query): int {
+            return [$this->rank($a->name, $query), $a->name] <=> [$this->rank($b->name, $query), $b->name];
+        });
+
+        return array_slice($found, 0, $limit);
+    }
+
+    public function offices(?string $cityId = null): array
+    {
+        return $this->filterOffices(OfficeType::Office, $cityId);
+    }
+
+    public function lockers(?string $cityId = null): array
+    {
+        return $this->filterOffices(OfficeType::Locker, $cityId);
+    }
+
+    public function quote(ShipmentRequest $request): Quote
+    {
+        $data = $this->call('Shipments/LabelService.createLabel.json', [
+            'label' => $this->buildLabel($request),
+            'mode' => 'calculate',
+        ]);
+
+        return $this->mapQuote(self::assoc($data['label'] ?? []), $request->serviceCode);
+    }
+
+    public function createShipment(ShipmentRequest $request): Shipment
+    {
+        $data = $this->call('Shipments/LabelService.createLabel.json', [
+            'label' => $this->buildLabel($request),
+            'mode' => 'create',
+        ]);
+
+        $label = self::assoc($data['label'] ?? []);
+        $number = self::str($label['shipmentNumber'] ?? null);
+
+        if ($number === null) {
+            throw new ValidationFailed($this->name(), 'Econt did not return a shipment number.');
+        }
+
+        return new Shipment(
+            courier: $this->name(),
+            trackingNumber: $number,
+            parcelIds: [$number],
+            price: $this->mapQuote($label, $request->serviceCode),
+            labelUrl: self::str($label['pdfURL'] ?? null),
+            raw: $data,
+        );
+    }
+
+    public function label(string $trackingNumber): Label
+    {
+        $status = $this->status($trackingNumber);
+        $url = self::str($status['pdfURL'] ?? null);
+
+        if ($url === null) {
+            throw new ValidationFailed($this->name(), 'Econt has no label for this shipment.');
+        }
+
+        $response = $this->send(fn (PendingRequest $http): Response => $http->accept('application/pdf')->get($url));
+
+        if (! $response->successful()) {
+            throw new CourierUnavailable($this->name(), 'Could not download the label.', $response->status());
+        }
+
+        return new Label($this->name(), $trackingNumber, $response->body());
+    }
+
+    public function track(string $trackingNumber): array
+    {
+        $status = $this->status($trackingNumber);
+
+        $events = array_map(fn (array $event): TrackingEvent => new TrackingEvent(
+            courier: $this->name(),
+            status: $this->mapStatus(self::str($event['destinationType'] ?? null)),
+            description: (string) (self::str($event['destinationDetails'] ?? null) ?? self::str($event['destinationDetailsEn'] ?? null) ?? ''),
+            occurredAt: $this->time($event['time'] ?? null),
+            location: self::str($event['officeName'] ?? null) ?? self::str($event['cityName'] ?? null),
+            code: self::str($event['destinationType'] ?? null),
+            raw: $event,
+        ), self::rows($status['trackingEvents'] ?? []));
+
+        usort($events, fn (TrackingEvent $a, TrackingEvent $b): int => ($a->occurredAt?->getTimestamp() ?? 0) <=> ($b->occurredAt?->getTimestamp() ?? 0));
+
+        return $events;
+    }
+
+    public function cancel(string $trackingNumber): void
+    {
+        $data = $this->call('Shipments/LabelService.deleteLabels.json', [
+            'shipmentNumbers' => [$trackingNumber],
+        ]);
+
+        foreach (self::rows($data['results'] ?? []) as $result) {
+            $error = self::assoc($result['error'] ?? null);
+
+            if ($error !== []) {
+                $messages = $this->messages($error);
+
+                throw new ValidationFailed($this->name(), $messages[0] ?? 'Econt could not cancel the shipment.', $messages, courierCode: self::str($error['type'] ?? null));
+            }
+        }
+    }
+
+    /**
+     * Raw call to any Econt method, for operations this package does not wrap.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    public function call(string $method, array $payload = []): array
+    {
+        $response = $this->send(fn (PendingRequest $http): Response => $http
+            ->withBasicAuth($this->requireConfig('username'), $this->requireConfig('password'))
+            ->asJson()
+            ->post(ltrim($method, '/'), $payload === [] ? (object) [] : $payload));
+
+        return $this->handle($response);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function handle(Response $response): array
+    {
+        $json = self::assoc($response->json());
+
+        if ($response->successful()) {
+            return $json;
+        }
+
+        if ($response->status() !== self::ERROR_STATUS && $response->serverError() && ! isset($json['type'])) {
+            throw new CourierUnavailable($this->name(), 'Econt answered with HTTP '.$response->status().'.', $response->status());
+        }
+
+        $messages = $this->messages($json);
+        $message = $messages[0] ?? 'Econt rejected the request (HTTP '.$response->status().').';
+        $type = self::str($json['type'] ?? null);
+
+        if ($response->status() === 401 || $this->looksLikeAuthError($message)) {
+            throw new AuthenticationFailed($this->name(), 'Econt rejected the username or password.', $response->status(), $type);
+        }
+
+        throw new ValidationFailed($this->name(), implode(' ', $messages) ?: $message, $messages, $response->status(), $type);
+    }
+
+    private function looksLikeAuthError(string $message): bool
+    {
+        return (bool) preg_match('/парола|password|потребителско име|not authori[sz]ed/iu', $message);
+    }
+
+    /**
+     * Econt nests errors: the useful text is usually in the deepest innerErrors.
+     *
+     * @param  array<string, mixed>  $error
+     * @return list<string>
+     */
+    private function messages(array $error, string $prefix = ''): array
+    {
+        $message = trim((string) self::str($error['message'] ?? null));
+        $path = trim($prefix.' '.$message);
+        $inner = self::rows($error['innerErrors'] ?? []);
+
+        if ($inner === []) {
+            return $path === '' ? [] : [$path];
+        }
+
+        $messages = [];
+
+        foreach ($inner as $child) {
+            array_push($messages, ...$this->messages($child, $path));
+        }
+
+        return $messages;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function status(string $trackingNumber): array
+    {
+        $data = $this->call('Shipments/ShipmentService.getShipmentStatuses.json', [
+            'shipmentNumbers' => [$trackingNumber],
+        ]);
+
+        $row = self::rows($data['shipmentStatuses'] ?? [])[0] ?? [];
+        $error = self::assoc($row['error'] ?? null);
+
+        if ($error !== []) {
+            $messages = $this->messages($error);
+
+            throw new ValidationFailed($this->name(), $messages[0] ?? 'Unknown shipment.', $messages, courierCode: self::str($error['type'] ?? null));
+        }
+
+        $status = self::assoc($row['status'] ?? null);
+
+        if ($status === []) {
+            throw new ValidationFailed($this->name(), 'Unknown shipment.');
+        }
+
+        return $status;
+    }
+
+    /**
+     * @return list<City>
+     */
+    private function allCities(): array
+    {
+        return $this->remember('cities:BGR', function (): array {
+            $data = $this->call('Nomenclatures/NomenclaturesService.getCities.json', ['countryCode' => 'BGR']);
+
+            return array_map(function (array $row): City {
+                unset($row['servingOffices']);
+
+                return new City(
+                    courier: $this->name(),
+                    id: (string) self::str($row['id'] ?? null),
+                    name: (string) self::str($row['name'] ?? null),
+                    nameEn: self::str($row['nameEn'] ?? null),
+                    postCode: self::str($row['postCode'] ?? null),
+                    region: self::str($row['regionName'] ?? null),
+                    countryCode: (string) (self::str(self::assoc($row['country'] ?? [])['code2'] ?? null) ?? 'BG'),
+                    raw: $row,
+                );
+            }, self::rows($data['cities'] ?? []));
+        });
+    }
+
+    /**
+     * @return list<Office>
+     */
+    private function allOffices(): array
+    {
+        return $this->remember('offices:BGR', function (): array {
+            $data = $this->call('Nomenclatures/NomenclaturesService.getOffices.json', ['countryCode' => 'BGR']);
+
+            return array_map($this->mapOffice(...), self::rows($data['offices'] ?? []));
+        });
+    }
+
+    /**
+     * @return list<Office>
+     */
+    private function filterOffices(OfficeType $type, ?string $cityId): array
+    {
+        return array_values(array_filter(
+            $this->allOffices(),
+            fn (Office $office): bool => $office->type === $type && ($cityId === null || $office->cityId === $cityId),
+        ));
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     */
+    private function mapOffice(array $row): Office
+    {
+        $address = self::assoc($row['address'] ?? []);
+        $city = self::assoc($address['city'] ?? []);
+        $location = self::assoc($address['location'] ?? []);
+
+        $weekdays = $this->hours($row['normalBusinessHoursFrom'] ?? null, $row['normalBusinessHoursTo'] ?? null);
+        $saturday = $this->hours($row['halfDayBusinessHoursFrom'] ?? null, $row['halfDayBusinessHoursTo'] ?? null);
+        $hours = [];
+
+        if ($weekdays !== null) {
+            $hours = array_fill_keys(['mon', 'tue', 'wed', 'thu', 'fri'], $weekdays);
+        }
+
+        if ($saturday !== null) {
+            $hours['sat'] = $saturday;
+        }
+
+        return new Office(
+            courier: $this->name(),
+            id: (string) self::str($row['code'] ?? null),
+            type: ($row['isAPS'] ?? false) === true ? OfficeType::Locker : OfficeType::Office,
+            name: (string) self::str($row['name'] ?? null),
+            cityId: self::str($city['id'] ?? null),
+            cityName: self::str($city['name'] ?? null),
+            postCode: self::str($city['postCode'] ?? null),
+            address: self::str($address['fullAddress'] ?? null),
+            latitude: self::float($location['latitude'] ?? null),
+            longitude: self::float($location['longitude'] ?? null),
+            workingHours: $hours,
+            raw: $row,
+        );
+    }
+
+    private function hours(mixed $from, mixed $to): ?string
+    {
+        $start = $this->time($from);
+        $end = $this->time($to);
+
+        return $start && $end ? $start->format('H:i').'-'.$end->format('H:i') : null;
+    }
+
+    private function time(mixed $milliseconds): ?CarbonImmutable
+    {
+        if (! is_numeric($milliseconds)) {
+            return null;
+        }
+
+        return CarbonImmutable::createFromTimestampMs((float) $milliseconds)->setTimezone(self::TIMEZONE);
+    }
+
+    /**
+     * @param  array<string, mixed>  $label
+     */
+    private function mapQuote(array $label, ?string $serviceCode): Quote
+    {
+        $expected = $this->time($label['expectedDeliveryDate'] ?? null);
+
+        return new Quote(
+            courier: $this->name(),
+            priceCents: Money::toCents(self::float($label['totalPrice'] ?? null)),
+            currency: self::str($label['currency'] ?? null) ?? $this->currency(),
+            serviceCode: $serviceCode,
+            expectedDelivery: $expected?->toDateString(),
+            raw: $label,
+        );
+    }
+
+    private function mapStatus(?string $type): TrackingStatus
+    {
+        return match ($type) {
+            'prepared' => TrackingStatus::Created,
+            'courier', 'courier_direction', 'office', 'arrival_departure_from_hub', 'in_pickup_courier',
+            'in_pickup_office', 'instruction', 'redirect' => TrackingStatus::InTransit,
+            'in_delivery_courier' => TrackingStatus::OutForDelivery,
+            'in_delivery_office' => TrackingStatus::ReadyForPickup,
+            'client' => TrackingStatus::Delivered,
+            'first_try', 'second_try', 'failed_delivery' => TrackingStatus::FailedAttempt,
+            'return', 'is_returning_to_sender', 'returned_to_sender' => TrackingStatus::Returned,
+            default => TrackingStatus::Unknown,
+        };
+    }
+
+    private function rank(string $name, string $query): int
+    {
+        if (mb_strtolower($name) === mb_strtolower($query)) {
+            return 0;
+        }
+
+        return mb_stripos($name, $query) === 0 ? 1 : 2;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildLabel(ShipmentRequest $request): array
+    {
+        $label = [
+            'senderClient' => $this->client($request->sender),
+            'receiverClient' => $this->client($request->receiver),
+            'packCount' => count($request->parcels),
+            'shipmentType' => $this->config('shipment_type', 'pack'),
+            'weight' => $request->totalWeightKg(),
+            'shipmentDescription' => $request->contents,
+        ];
+
+        $label += $this->place('sender', $request->sender);
+        $label += $this->place('receiver', $request->receiver);
+
+        if ($request->reference !== null) {
+            $label['orderNumber'] = $request->reference;
+        }
+
+        if ($request->receiver->email !== null) {
+            $label['emailOnDelivery'] = $request->receiver->email;
+        }
+
+        $services = [];
+
+        if ($request->hasCod()) {
+            $services['cdAmount'] = Money::fromCents((int) $request->codAmountCents);
+            $services['cdType'] = 'get';
+            $services['cdCurrency'] = $request->currency;
+        }
+
+        if ($request->hasDeclaredValue()) {
+            $services['declaredValueAmount'] = Money::fromCents((int) $request->declaredValueCents);
+            $services['declaredValueCurrency'] = $request->currency;
+        }
+
+        if ($services !== []) {
+            $label['services'] = $services;
+        }
+
+        if ($request->payer === Payer::Sender) {
+            $label['paymentSenderMethod'] = $this->config('sender_payment_method', 'cash');
+        } else {
+            $label['paymentReceiverMethod'] = 'cash';
+        }
+
+        $dimensions = $request->parcels[0];
+
+        if (count($request->parcels) === 1 && $dimensions->lengthCm && $dimensions->widthCm && $dimensions->heightCm) {
+            $label['shipmentDimensionsL'] = $dimensions->lengthCm;
+            $label['shipmentDimensionsW'] = $dimensions->widthCm;
+            $label['shipmentDimensionsH'] = $dimensions->heightCm;
+        }
+
+        /** @var array<string, mixed> */
+        return array_replace_recursive($label, $request->options);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function client(Party $party): array
+    {
+        $client = [
+            'name' => $party->companyName ?? $party->name,
+            'phones' => [Phone::clean($party->phone)],
+        ];
+
+        if ($party->companyName !== null) {
+            $client['juridicalEntity'] = true;
+            $client['molName'] = $party->name;
+        }
+
+        if ($party->email !== null) {
+            $client['email'] = $party->email;
+        }
+
+        return $client;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function place(string $side, Party $party): array
+    {
+        if ($party->toOffice()) {
+            return [$side.'OfficeCode' => $party->officeId];
+        }
+
+        /** @var Address $address */
+        $address = $party->address;
+
+        $city = $address->cityId !== null
+            ? ['id' => (int) $address->cityId]
+            : array_filter([
+                'name' => $address->cityName,
+                'postCode' => $address->postCode,
+                'country' => ['code2' => $address->countryCode],
+            ]);
+
+        return [$side.'Address' => array_filter([
+            'city' => $city,
+            'quarter' => $address->quarter,
+            'street' => $address->street,
+            'num' => $address->streetNo,
+            'other' => $address->details,
+        ], fn (mixed $value): bool => $value !== null && $value !== '')];
+    }
+}
