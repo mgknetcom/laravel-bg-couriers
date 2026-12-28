@@ -10,9 +10,7 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Mgknetcom\BgCouriers\Contracts\Courier;
-use Mgknetcom\BgCouriers\Data\City;
 use Mgknetcom\BgCouriers\Data\Label;
-use Mgknetcom\BgCouriers\Data\Office;
 use Mgknetcom\BgCouriers\Data\Quote;
 use Mgknetcom\BgCouriers\Data\Shipment;
 use Mgknetcom\BgCouriers\Data\ShipmentRequest;
@@ -89,11 +87,11 @@ abstract class AbstractDriver implements Courier
         $http = (array) ($this->settings['http'] ?? []);
 
         return $this->http->baseUrl($this->baseUrl())
-            ->timeout((int) ($http['timeout'] ?? 20))
-            ->connectTimeout((int) ($http['connect_timeout'] ?? 5))
+            ->timeout(self::int($http['timeout'] ?? null, 20))
+            ->connectTimeout(self::int($http['connect_timeout'] ?? null, 5))
             ->retry(
-                max(1, 1 + (int) ($http['retries'] ?? 2)),
-                (int) ($http['retry_sleep'] ?? 300),
+                max(1, 1 + self::int($http['retries'] ?? null, 2)),
+                self::int($http['retry_sleep'] ?? null, 300),
                 fn (Throwable $e): bool => $e instanceof ConnectionException
                     || ($e instanceof RequestException && $this->shouldRetry($e->response)),
                 throw: false,
@@ -138,12 +136,12 @@ abstract class AbstractDriver implements Courier
             return $callback();
         }
 
-        $store = isset($cache['store']) && is_string($cache['store']) ? $cache['store'] : null;
+        $store = $this->cacheStore();
         $prefix = is_string($cache['prefix'] ?? null) ? $cache['prefix'] : 'bg-couriers';
 
         return $this->cache->store($store)->remember(
             $prefix.':'.$this->name().':'.$key,
-            (int) ($cache['ttl'] ?? 86400),
+            self::int($cache['ttl'] ?? null, 86400),
             $callback,
         );
     }
@@ -222,7 +220,19 @@ abstract class AbstractDriver implements Courier
             return null;
         }
 
-        return trim((string) $value);
+        return is_scalar($value) ? trim((string) $value) : null;
+    }
+
+    protected static function int(mixed $value, int $default = 0): int
+    {
+        return is_numeric($value) ? (int) $value : $default;
+    }
+
+    protected function cacheStore(): ?string
+    {
+        $cache = (array) ($this->settings['cache'] ?? []);
+
+        return isset($cache['store']) && is_string($cache['store']) && $cache['store'] !== '' ? $cache['store'] : null;
     }
 
     protected static function float(mixed $value): ?float

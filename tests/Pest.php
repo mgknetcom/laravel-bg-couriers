@@ -8,7 +8,8 @@ use Mgknetcom\BgCouriers\Data\ShipmentRequest;
 use Mgknetcom\BgCouriers\Enums\Payer;
 use Mgknetcom\BgCouriers\Tests\TestCase;
 
-uses(TestCase::class)->in('Unit', 'Feature', 'Integration');
+uses(TestCase::class)->in('Unit', 'Feature');
+uses(TestCase::class)->group('integration')->in('Integration');
 
 /**
  * Raw fixture text, e.g. fixtureText('econt/cities.json').

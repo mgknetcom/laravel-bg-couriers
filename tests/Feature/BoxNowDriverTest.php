@@ -2,8 +2,10 @@
 
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Mgknetcom\BgCouriers\Data\Address;
 use Mgknetcom\BgCouriers\Data\Parcel;
 use Mgknetcom\BgCouriers\Data\Party;
+use Mgknetcom\BgCouriers\Data\ShipmentRequest;
 use Mgknetcom\BgCouriers\Enums\Capability;
 use Mgknetcom\BgCouriers\Enums\TrackingStatus;
 use Mgknetcom\BgCouriers\Exceptions\AuthenticationFailed;
@@ -13,10 +15,10 @@ use Mgknetcom\BgCouriers\Facades\BgCouriers;
 
 const BOXNOW = 'https://api-stage.boxnow.bg/api/v1/';
 
-function boxnowLockerRequest(array $overrides = []): \Mgknetcom\BgCouriers\Data\ShipmentRequest
+function boxnowLockerRequest(array $overrides = []): ShipmentRequest
 {
     return officeToOfficeRequest(overrides: array_merge([
-        'sender' => Party::atAddress('Shop Ltd', '0880000001', new \Mgknetcom\BgCouriers\Data\Address('Русе', '7000')),
+        'sender' => Party::atAddress('Shop Ltd', '0880000001', new Address('Русе', '7000')),
         'receiver' => Party::atLocker('Test Receiver', '0880 000 002', '4021', 'receiver@example.test'),
     ], $overrides));
 }

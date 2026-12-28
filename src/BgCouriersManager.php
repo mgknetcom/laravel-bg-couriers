@@ -59,7 +59,7 @@ class BgCouriersManager extends Manager
         return $this->fake = $fake ?? new FakeCourier;
     }
 
-    public function isFake(): bool
+    public function isFaking(): bool
     {
         return $this->fake !== null;
     }
@@ -71,7 +71,7 @@ class BgCouriersManager extends Manager
     {
         $couriers = $this->config->get('bg-couriers.couriers', []);
 
-        return is_array($couriers) ? array_values(array_map('strval', array_keys($couriers))) : [];
+        return is_array($couriers) ? array_map('strval', array_keys($couriers)) : [];
     }
 
     protected function createEcontDriver(): EcontDriver

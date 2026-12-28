@@ -9,7 +9,7 @@ use Mgknetcom\BgCouriers\Drivers\Fake\FakeCourier;
 /**
  * @method static \Mgknetcom\BgCouriers\Contracts\Courier driver(string|null $driver = null)
  * @method static \Mgknetcom\BgCouriers\Contracts\Courier courier(string|null $name = null)
- * @method static bool isFake()
+ * @method static bool isFaking()
  * @method static list<string> available()
  * @method static BgCouriersManager extend(string $driver, \Closure $callback)
  * @method static string getDefaultDriver()

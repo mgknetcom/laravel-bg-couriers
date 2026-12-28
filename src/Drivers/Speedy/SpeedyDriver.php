@@ -117,7 +117,7 @@ class SpeedyDriver extends AbstractDriver
             $payload['sender'] = $sender;
         }
 
-        $data = $this->call('calculate', array_replace_recursive($payload, $request->options));
+        $data = $this->call('calculate', self::assoc(array_replace_recursive($payload, $request->options)));
         $calculation = self::rows($data['calculations'] ?? [])[0] ?? [];
 
         $this->throwIfError(self::assoc($calculation['error'] ?? null));
@@ -142,7 +142,7 @@ class SpeedyDriver extends AbstractDriver
             'ref1' => $request->reference,
         ], fn (mixed $value): bool => $value !== null && $value !== []);
 
-        $data = $this->call('shipment', array_replace_recursive($payload, $request->options));
+        $data = $this->call('shipment', self::assoc(array_replace_recursive($payload, $request->options)));
         $id = self::str($data['id'] ?? null);
 
         if ($id === null) {
@@ -385,12 +385,12 @@ class SpeedyDriver extends AbstractDriver
 
     private function countryId(): int
     {
-        return (int) $this->config('country_id', 100);
+        return self::int($this->config('country_id'), 100);
     }
 
     private function serviceId(ShipmentRequest $request): int
     {
-        return (int) ($request->serviceCode ?? $this->config('service_id', 505));
+        return self::int($request->serviceCode ?? $this->config('service_id'), 505);
     }
 
     /**

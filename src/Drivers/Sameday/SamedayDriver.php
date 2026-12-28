@@ -116,7 +116,7 @@ class SamedayDriver extends AbstractDriver
             courier: $this->name(),
             priceCents: Money::toCents(self::float($data['amount'] ?? null)),
             currency: self::str($data['currency'] ?? null) ?? $this->currency(),
-            serviceCode: (string) $body['service'],
+            serviceCode: self::str($body['service']),
             raw: $data,
         );
     }
@@ -144,7 +144,7 @@ class SamedayDriver extends AbstractDriver
                 courier: $this->name(),
                 priceCents: Money::toCents(self::float($data['awbCost'])),
                 currency: $request->currency,
-                serviceCode: (string) $body['service'],
+                serviceCode: self::str($body['service']),
                 raw: $data,
             ) : null,
             labelUrl: self::str($data['pdfLink'] ?? null),
@@ -312,7 +312,7 @@ class SamedayDriver extends AbstractDriver
             do {
                 $data = $this->get('api/client/ooh-locations', ['page' => $page, 'countPerPage' => 500]);
                 array_push($locations, ...array_map($this->mapLocation(...), self::rows($data['data'] ?? [])));
-                $pages = (int) ($data['pages'] ?? 1);
+                $pages = self::int($data['pages'] ?? null, 1);
                 $page++;
             } while ($page <= $pages && $page <= self::MAX_PAGES);
 
@@ -335,7 +335,7 @@ class SamedayDriver extends AbstractDriver
         $hours = [];
 
         foreach (self::rows($row['schedule'] ?? []) as $entry) {
-            $day = $days[(int) ($entry['day'] ?? 0)] ?? null;
+            $day = $days[self::int($entry['day'] ?? null)] ?? null;
             $open = self::str($entry['openingHour'] ?? null);
             $close = self::str($entry['closingHour'] ?? null);
 
@@ -347,7 +347,7 @@ class SamedayDriver extends AbstractDriver
         return new Office(
             courier: $this->name(),
             id: (string) self::str($row['oohId'] ?? $row['lockerId'] ?? null),
-            type: (int) ($row['oohType'] ?? self::OOH_LOCKER) === self::OOH_LOCKER ? OfficeType::Locker : OfficeType::Office,
+            type: self::int($row['oohType'] ?? null, self::OOH_LOCKER) === self::OOH_LOCKER ? OfficeType::Locker : OfficeType::Office,
             name: (string) self::str($row['name'] ?? null),
             cityName: self::str($row['city'] ?? null),
             postCode: self::str($row['postalCode'] ?? null),
@@ -457,13 +457,6 @@ class SamedayDriver extends AbstractDriver
     private function tokenKey(): string
     {
         return 'bg-couriers:sameday:token:'.sha1($this->baseUrl().'|'.$this->requireConfig('username'));
-    }
-
-    private function cacheStore(): ?string
-    {
-        $cache = (array) ($this->settings['cache'] ?? []);
-
-        return isset($cache['store']) && is_string($cache['store']) && $cache['store'] !== '' ? $cache['store'] : null;
     }
 
     /**

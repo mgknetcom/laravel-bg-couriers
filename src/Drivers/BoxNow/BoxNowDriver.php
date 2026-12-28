@@ -107,7 +107,7 @@ class BoxNowDriver extends AbstractDriver
             ], $request->parcels, array_keys($request->parcels)),
         ];
 
-        $data = $this->post('api/v1/delivery-requests', array_replace_recursive($payload, $request->options));
+        $data = $this->post('api/v1/delivery-requests', self::assoc(array_replace_recursive($payload, $request->options)));
 
         $parcelIds = array_values(array_filter(array_map(
             fn (array $parcel): ?string => self::str($parcel['id'] ?? null),
@@ -236,7 +236,7 @@ class BoxNowDriver extends AbstractDriver
             throw new AuthenticationFailed($this->name(), 'BOX NOW did not return an access token.');
         }
 
-        $ttl = max(60, (int) ($data['expires_in'] ?? 3600) - 60);
+        $ttl = max(60, self::int($data['expires_in'] ?? null, 3600) - 60);
         $this->cache->store($this->cacheStore())->put($key, $token, $ttl);
 
         return $token;
@@ -250,13 +250,6 @@ class BoxNowDriver extends AbstractDriver
     private function tokenKey(): string
     {
         return 'bg-couriers:boxnow:token:'.sha1($this->baseUrl().'|'.$this->requireConfig('client_id'));
-    }
-
-    private function cacheStore(): ?string
-    {
-        $store = $this->settings['cache']['store'] ?? null;
-
-        return is_string($store) && $store !== '' ? $store : null;
     }
 
     /**
