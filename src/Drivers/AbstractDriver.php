@@ -1,0 +1,238 @@
+<?php
+
+namespace Mgknetcom\BgCouriers\Drivers;
+
+use Closure;
+use Illuminate\Contracts\Cache\Factory as CacheFactory;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Factory as HttpFactory;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response;
+use Mgknetcom\BgCouriers\Contracts\Courier;
+use Mgknetcom\BgCouriers\Data\City;
+use Mgknetcom\BgCouriers\Data\Label;
+use Mgknetcom\BgCouriers\Data\Office;
+use Mgknetcom\BgCouriers\Data\Quote;
+use Mgknetcom\BgCouriers\Data\Shipment;
+use Mgknetcom\BgCouriers\Data\ShipmentRequest;
+use Mgknetcom\BgCouriers\Enums\Capability;
+use Mgknetcom\BgCouriers\Exceptions\CourierUnavailable;
+use Mgknetcom\BgCouriers\Exceptions\MissingConfiguration;
+use Mgknetcom\BgCouriers\Exceptions\UnsupportedOperation;
+use Throwable;
+
+abstract class AbstractDriver implements Courier
+{
+    /**
+     * @param  array<string, mixed>  $config  bg-couriers.couriers.{name}
+     * @param  array<string, mixed>  $settings  the whole bg-couriers config
+     */
+    public function __construct(
+        protected readonly HttpFactory $http,
+        protected readonly CacheFactory $cache,
+        protected readonly array $config,
+        protected readonly array $settings = [],
+    ) {}
+
+    abstract public function name(): string;
+
+    abstract protected function baseUrl(): string;
+
+    public function supports(Capability $capability): bool
+    {
+        return in_array($capability, $this->capabilities(), true);
+    }
+
+    public function cities(string $query, int $limit = 20): array
+    {
+        throw UnsupportedOperation::for($this->name(), Capability::Cities);
+    }
+
+    public function offices(?string $cityId = null): array
+    {
+        throw UnsupportedOperation::for($this->name(), Capability::Offices);
+    }
+
+    public function lockers(?string $cityId = null): array
+    {
+        throw UnsupportedOperation::for($this->name(), Capability::Lockers);
+    }
+
+    public function quote(ShipmentRequest $request): Quote
+    {
+        throw UnsupportedOperation::for($this->name(), Capability::Quote);
+    }
+
+    public function createShipment(ShipmentRequest $request): Shipment
+    {
+        throw UnsupportedOperation::for($this->name(), Capability::CreateShipment);
+    }
+
+    public function label(string $trackingNumber): Label
+    {
+        throw UnsupportedOperation::for($this->name(), Capability::Label);
+    }
+
+    public function track(string $trackingNumber): array
+    {
+        throw UnsupportedOperation::for($this->name(), Capability::Tracking);
+    }
+
+    public function cancel(string $trackingNumber): void
+    {
+        throw UnsupportedOperation::for($this->name(), Capability::Cancel);
+    }
+
+    protected function request(): PendingRequest
+    {
+        $http = (array) ($this->settings['http'] ?? []);
+
+        return $this->http->baseUrl($this->baseUrl())
+            ->timeout((int) ($http['timeout'] ?? 20))
+            ->connectTimeout((int) ($http['connect_timeout'] ?? 5))
+            ->retry(
+                max(1, 1 + (int) ($http['retries'] ?? 2)),
+                (int) ($http['retry_sleep'] ?? 300),
+                fn (Throwable $e): bool => $e instanceof ConnectionException
+                    || ($e instanceof RequestException && $this->shouldRetry($e->response)),
+                throw: false,
+            )
+            ->acceptJson();
+    }
+
+    /** Only temporary failures are retried. Drivers narrow this down further. */
+    protected function shouldRetry(Response $response): bool
+    {
+        return $response->serverError();
+    }
+
+    /**
+     * Runs the call and turns network failures into CourierUnavailable.
+     * The original exception is not chained, its message can hold the URL.
+     *
+     * @param  Closure(PendingRequest): Response  $call
+     */
+    protected function send(Closure $call): Response
+    {
+        try {
+            return $call($this->request());
+        } catch (ConnectionException) {
+            throw new CourierUnavailable($this->name(), 'Could not connect to the courier API.');
+        }
+    }
+
+    /**
+     * Caches slow lists. Values must be serialisable (our DTOs are).
+     *
+     * @template T
+     *
+     * @param  Closure(): T  $callback
+     * @return T
+     */
+    protected function remember(string $key, Closure $callback): mixed
+    {
+        $cache = (array) ($this->settings['cache'] ?? []);
+
+        if (! ($cache['enabled'] ?? true)) {
+            return $callback();
+        }
+
+        $store = isset($cache['store']) && is_string($cache['store']) ? $cache['store'] : null;
+        $prefix = is_string($cache['prefix'] ?? null) ? $cache['prefix'] : 'bg-couriers';
+
+        return $this->cache->store($store)->remember(
+            $prefix.':'.$this->name().':'.$key,
+            (int) ($cache['ttl'] ?? 86400),
+            $callback,
+        );
+    }
+
+    protected function config(string $key, mixed $default = null): mixed
+    {
+        return data_get($this->config, $key, $default);
+    }
+
+    protected function requireConfig(string $key): string
+    {
+        $value = $this->config($key);
+
+        if (! is_scalar($value) || (string) $value === '') {
+            throw MissingConfiguration::key($this->name(), $key);
+        }
+
+        return (string) $value;
+    }
+
+    protected function sandbox(): bool
+    {
+        return (bool) $this->config('sandbox', true);
+    }
+
+    protected function urlFor(string $key = 'base_url'): string
+    {
+        $url = $this->config($key);
+
+        if (is_array($url)) {
+            $url = $url[$this->sandbox() ? 'sandbox' : 'live'] ?? null;
+        }
+
+        if (! is_string($url) || $url === '') {
+            throw MissingConfiguration::key($this->name(), $key);
+        }
+
+        return rtrim($url, '/');
+    }
+
+    protected function currency(): string
+    {
+        $currency = $this->settings['currency'] ?? 'EUR';
+
+        return is_string($currency) ? $currency : 'EUR';
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected static function assoc(mixed $array): array
+    {
+        if (! is_array($array)) {
+            return [];
+        }
+
+        /** @var array<string, mixed> $array */
+        return $array;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    protected static function rows(mixed $array): array
+    {
+        if (! is_array($array)) {
+            return [];
+        }
+
+        return array_values(array_map(self::assoc(...), array_filter($array, 'is_array')));
+    }
+
+    protected static function str(mixed $value): ?string
+    {
+        if ($value === null || $value === '' || is_array($value) || is_object($value)) {
+            return null;
+        }
+
+        return trim((string) $value);
+    }
+
+    protected static function float(mixed $value): ?float
+    {
+        return is_numeric($value) ? (float) $value : null;
+    }
+
+    /** Case and accent insensitive "contains" used for local filtering. */
+    protected static function matches(?string $haystack, string $needle): bool
+    {
+        return $haystack !== null && $needle !== '' && mb_stripos($haystack, $needle) !== false;
+    }
+}
