@@ -35,10 +35,16 @@ composer lint       # Pint
 composer analyse    # Larastan, level max
 ```
 
-There are two kinds of tests:
+The test folders and Pest groups:
 
-- **Driver tests** (`tests/Feature`) use `Http::fake` with JSON fixtures in `tests/Fixtures/<courier>`.
-  They check what each driver sends and how it reads the answers, including errors.
+| Folder | Group | Network | What it covers |
+|---|---|---|---|
+| `tests/Unit` | none | never | Data objects and their validation, money, phones, the redactor. |
+| `tests/Feature` | none | never | Every driver with `Http::fake` and JSON fixtures in `tests/Fixtures/<courier>`; the same error, retry, redaction, capability and tracking status rules for every driver; manager, facade, config and the sync command. |
+| `tests/Arch` | `arch` | never | Code rules: strict types, final readonly data objects, no debug calls, no direct Guzzle, every driver implements the contract. |
+| `tests/Live` | `live` | only with `BG_COURIERS_RECORD=1` | Whole flows against a courier's public demo, replayed from recordings by default. |
+
+- **Driver tests** check what each driver sends and how it reads the answers, including errors.
 - **Live tests** (`tests/Live`, Pest group `live`) run a whole flow against a courier's public demo:
   lists, quotes, creating, printing, tracking and deleting a shipment, a courier request and the error
   answers. Their answers are recorded in `tests/Fixtures/<courier>/live/`.
@@ -71,8 +77,22 @@ composer test:record
   are replaced by a short stub. Whole-country lists are cut to the items the test needs.
 - Look at `git diff tests/Fixtures` before you commit new recordings.
 
-In GitHub Actions, start the `tests` workflow by hand with the `record` input. It records against the
-demos and uploads the new fixtures as the `recorded-fixtures` artifact; nothing is committed for you.
+## What runs where
+
+| Workflow | When | Network |
+|---|---|---|
+| `tests` (runs `checks`) | every push to `main` and every pull request | never: `BG_COURIERS_RECORD` is forced to `0` |
+| `release` (runs `checks` first) | started by hand, see [Releasing](contributing.md#releasing) | never |
+| `live` | only started by hand from the Actions tab | yes: calls the courier demos |
+
+`checks` runs Composer validate, Pint, Larastan, the docs check (links and no long dash), every test
+except the `live` group on PHP 8.3 to 8.5 with Laravel 12 and 13 at the lowest and the newest allowed
+dependencies, the `live` group as a replay, and a coverage report (uploaded as the `coverage`
+artifact; the job fails below 85%).
+
+The `live` workflow records against the demos and uploads the new fixtures as the `recorded-fixtures`
+artifact; nothing is committed for you. Tests that will one day need real courier keys belong in the
+`live` group too, read the keys from GitHub secrets, and skip themselves when the keys are not set.
 
 ### Adding a live test for another courier
 

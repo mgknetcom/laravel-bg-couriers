@@ -55,9 +55,21 @@ All notable changes to this package are listed here. The format follows
   with a courier request, field errors and a wrong password. They replay the recorded answers by
   default; `BG_COURIERS_RECORD=1` (or `composer test:record`) calls the demo and records again, with
   personal data removed. A manual `record` input in the GitHub workflow uploads new recordings.
+- A `release` workflow, started by hand with a version: it checks the version and its
+  `CHANGELOG.md` section, runs every check of normal CI, and only then tags `v<version>` and publishes
+  a GitHub Release (a pre-release for `0.x`).
+- A manual `live` workflow for everything that calls courier APIs; push and pull request CI never
+  does. CI now also tests the lowest allowed dependencies, checks the docs and reports coverage.
+- Tests for the same rules in every driver: error mapping, redaction, retries, capabilities and every
+  documented tracking status; architecture tests; config publishing and the facade.
 
 ### Changed
 
+- Data objects reject blank names, phones and city names, parcel sides that are not positive, parcel
+  lists that are not `Parcel` objects and pickups with zero parcels or weight.
+- An answer that is not JSON (a maintenance or proxy page) is now `CourierUnavailable` instead of
+  being read as empty data. Field names in `ValidationFailed::$errors` are redacted too.
+- Evropat reports an HTTP error without an error code instead of an empty answer.
 - The opt-in `integration` group (`BG_COURIERS_ECONT_DEMO=1`) is replaced by the `live` group above.
 - Breaking (beta): `TrackingStatus::ReadyForPickup` is now `AtOffice` (`at_office`), and there is a
   new `Refused` status. `Address::$details` is replaced by the structured fields above and `note`.

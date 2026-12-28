@@ -1,0 +1,108 @@
+# Started by hand: Actions > release > Run workflow, with the version (for example 0.1.0).
+# It checks the version, runs every check of normal CI, and only when all of them pass tags
+# v<version> and publishes a GitHub Release with the notes from CHANGELOG.md.
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, without the v (for example 0.1.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Check the version
+    runs-on: ubuntu-latest
+    outputs:
+      prerelease: ${{ steps.check.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Version format, order and changelog section
+        id: check
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Releases are made from main, not $GITHUB_REF."
+            exit 1
+          fi
+
+          if ! echo "$VERSION" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::\"$VERSION\" is not a version like 1.2.3 or 1.2.3-beta.1 (no v in front)."
+            exit 1
+          fi
+
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            echo "::error::Tag v$VERSION already exists."
+            exit 1
+          fi
+
+          # "~" sorts before everything in sort -V, so 1.0.0-beta.1 (as 1.0.0~beta.1) < 1.0.0, as in semver.
+          key() { echo "${1/-/\~}"; }
+          latest="$(git tag --list 'v*' | sed 's/^v//' | while read -r t; do echo "$(key "$t") $t"; done | sort -V -k1,1 | tail -n 1 | cut -d' ' -f2)"
+          if [ -n "$latest" ]; then
+            highest="$(printf '%s\n%s\n' "$(key "$latest")" "$(key "$VERSION")" | sort -V | tail -n 1)"
+            if [ "$highest" != "$(key "$VERSION")" ] || [ "$latest" = "$VERSION" ]; then
+              echo "::error::$VERSION must be greater than the latest tag v$latest."
+              exit 1
+            fi
+          fi
+
+          python3 -I .github/scripts/release-notes.py "$VERSION" > /dev/null
+
+          if [[ "$VERSION" == 0.* || "$VERSION" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          echo "Releasing v$VERSION (latest tag: ${latest:-none})."
+
+  checks:
+    name: Checks
+    needs: version
+    uses: ./.github/workflows/checks.yml
+
+  release:
+    name: Tag and publish
+    needs: [version, checks]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Create the tag and the GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.version }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          python3 -I .github/scripts/release-notes.py "$VERSION" > "$RUNNER_TEMP/notes.md"
+
+          flags=()
+          if [ "$PRERELEASE" = "true" ]; then
+            flags+=(--prerelease)
+          fi
+
+          gh release create "v$VERSION" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "v$VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            "${flags[@]}"

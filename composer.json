@@ -39,6 +39,7 @@
     "scripts": {
         "test": "vendor/bin/pest",
         "test:record": "BG_COURIERS_RECORD=1 vendor/bin/pest --group=live",
+        "docs": "python3 -I .github/scripts/check-docs.py",
         "lint": "vendor/bin/pint",
         "analyse": "vendor/bin/phpstan analyse --memory-limit=1G"
     },
