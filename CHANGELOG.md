@@ -21,6 +21,10 @@ All notable changes to this package are listed here. The format follows
 - Sameday driver on the Bulgarian hosts, built from the endpoints of the official SDK.
 - Express One driver (offices, EXOBOX lockers, addresses from its street list), built from the public
   REST API v1 documentation. Fixtures are hand written; not yet checked against a real account.
+- Evropat driver (offices and addresses, its own street list, bulk label print), built from the
+  public API v2 documentation. Fixtures come from the documentation examples; not yet checked against
+  a real account.
+- The redactor also hides `clientKey`, `api_key`, `x-access-token` and `authorization_code`.
 - Cache for offices, lockers and city lists with a configurable TTL.
 - In-memory fake courier with assertions for application tests.
 - `streets($cityId, $query)` with a `Street` DTO (streets and quarters) for Econt and Speedy.

@@ -11,6 +11,7 @@ final class Redactor
     private const SECRET_KEYS = [
         'password', 'userName', 'username', 'client_secret', 'client_id', 'access_token',
         'token', 'authorization', 'x-auth-password', 'x-auth-username', 'x-auth-token',
+        'clientKey', 'api_key', 'x-access-token', 'authorization_code',
     ];
 
     /** Keys that carry personal data. */

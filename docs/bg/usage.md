@@ -10,7 +10,7 @@
 use Mgknetcom\BgCouriers\Contracts\Courier;
 use Mgknetcom\BgCouriers\Facades\BgCouriers;
 
-$courier = BgCouriers::driver('speedy');  // econt, speedy, boxnow, sameday
+$courier = BgCouriers::driver('speedy');  // econt, speedy, boxnow, sameday, expressone, evropat
 $default = app(Courier::class);           // драйверът от BG_COURIERS_DEFAULT
 ```
 

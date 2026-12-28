@@ -54,18 +54,18 @@ $pdf = $econt->label($shipment->trackingNumber)->contents;
 
 ## Couriers
 
-| Operation | [Econt](docs/en/couriers/econt.md) | [Speedy](docs/en/couriers/speedy.md) | [BOX NOW](docs/en/couriers/boxnow.md) | [Sameday](docs/en/couriers/sameday.md) | [Express One](docs/en/couriers/expressone.md) |
-|---|:-:|:-:|:-:|:-:|:-:|
-| Cities | yes | yes | no | yes | yes |
-| Streets | yes | yes | no | no | yes |
-| Offices | yes | yes | no | yes | yes |
-| Lockers | yes | yes | yes | yes | yes |
-| Quote | yes | yes | no | yes | yes |
-| Create shipment | yes | yes | yes | yes | yes |
-| Label PDF | yes | yes | yes | yes | yes |
-| Tracking | yes | yes | yes | yes | yes |
-| Cancel | yes | yes | yes | yes | yes |
-| Pickup request | yes | yes | no | with the shipment | yes |
+| Operation | [Econt](docs/en/couriers/econt.md) | [Speedy](docs/en/couriers/speedy.md) | [BOX NOW](docs/en/couriers/boxnow.md) | [Sameday](docs/en/couriers/sameday.md) | [Express One](docs/en/couriers/expressone.md) | [Evropat](docs/en/couriers/evropat.md) |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| Cities | yes | yes | no | yes | yes | yes |
+| Streets | yes | yes | no | no | yes | yes |
+| Offices | yes | yes | no | yes | yes | yes |
+| Lockers | yes | yes | yes | yes | yes | no |
+| Quote | yes | yes | no | yes | yes | yes |
+| Create shipment | yes | yes | yes | yes | yes | yes |
+| Label PDF | yes | yes | yes | yes | yes | yes |
+| Tracking | yes | yes | yes | yes | yes | yes |
+| Cancel | yes | yes | yes | yes | yes | yes |
+| Pickup request | yes | yes | no | with the shipment | yes | yes |
 
 Speedy also covers DPD Bulgaria and Rapido. Other couriers: see [Pigeon Express and the rest](docs/en/couriers/others.md).
 

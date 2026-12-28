@@ -1,0 +1,12 @@
+{
+  "error": null,
+  "errorMessage": null,
+  "response": {
+    "totalCourierServicesPrice": "5.20000",
+    "mainServicePrice": "5.20000",
+    "price": "6.4500",
+    "mainCurrency": "EUR",
+    "secondCurrency": null,
+    "priceSecondCurrency": null
+  }
+}

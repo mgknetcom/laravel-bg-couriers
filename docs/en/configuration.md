@@ -18,6 +18,7 @@ of each courier are listed on its own page:
 - [BOX NOW](couriers/boxnow.md#configuration)
 - [Sameday](couriers/sameday.md#configuration)
 - [Express One](couriers/expressone.md#configuration)
+- [Evropat](couriers/evropat.md#configuration)
 
 ## Shared keys
 

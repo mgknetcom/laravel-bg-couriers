@@ -16,4 +16,5 @@ Back to the [project README](../../README.md).
 - [BOX NOW](couriers/boxnow.md)
 - [Sameday](couriers/sameday.md)
 - [Express One](couriers/expressone.md)
+- [Evropat](couriers/evropat.md)
 - [Pigeon Express and other couriers](couriers/others.md)

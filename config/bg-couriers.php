@@ -132,6 +132,19 @@ return [
             'paper_size' => env('EXPRESSONE_PAPER_SIZE'),
         ],
 
+        'evropat' => [
+            // The API key is generated in online.evropat.com (Settings), after Evropat sales enable it.
+            'api_key' => env('EVROPAT_API_KEY'),
+            'base_url' => env('EVROPAT_BASE_URL', 'https://api.evropat.com'),
+            // Your contract number: prices and payment by invoice. Empty = cash prices.
+            'client_number' => env('EVROPAT_CLIENT_NUMBER'),
+            // Optional: a sender from your client library (getclientaddresses).
+            'sender_file_id' => env('EVROPAT_SENDER_FILE_ID'),
+            // Fallback sender city when the sender has neither an office nor an address city id.
+            'sender_destination_id' => env('EVROPAT_SENDER_DESTINATION_ID'),
+            'paper_size' => env('EVROPAT_PAPER_SIZE', 'A4'),
+        ],
+
         'fake' => [],
     ],
 ];

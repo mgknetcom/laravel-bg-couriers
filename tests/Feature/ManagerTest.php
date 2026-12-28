@@ -35,7 +35,7 @@ it('uses the default driver from config', function () {
 });
 
 it('lists the configured couriers', function () {
-    expect(BgCouriers::available())->toBe(['econt', 'speedy', 'boxnow', 'sameday', 'expressone', 'fake']);
+    expect(BgCouriers::available())->toBe(['econt', 'speedy', 'boxnow', 'sameday', 'expressone', 'evropat', 'fake']);
 });
 
 it('can be extended with a custom courier', function () {

@@ -16,4 +16,5 @@
 - [BOX NOW](couriers/boxnow.md)
 - [Sameday](couriers/sameday.md)
 - [Express One](couriers/expressone.md)
+- [Европът](couriers/evropat.md)
 - [Pigeon Express и други куриери](couriers/others.md)

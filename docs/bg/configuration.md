@@ -18,6 +18,7 @@ php artisan vendor:publish --tag=bg-couriers-config
 - [BOX NOW](couriers/boxnow.md#настройки)
 - [Sameday](couriers/sameday.md#настройки)
 - [Express One](couriers/expressone.md#настройки)
+- [Европът](couriers/evropat.md#настройки)
 
 ## Общи ключове
 
