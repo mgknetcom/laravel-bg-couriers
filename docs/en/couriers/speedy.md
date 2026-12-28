@@ -9,7 +9,8 @@ now, so use this driver for them too.
 
 ## Capabilities
 
-Cities, offices, lockers (APT), quote, create shipment, label PDF, tracking, cancel.
+Cities, streets, offices, lockers (APT), quote, create shipment, label PDF (many labels in one PDF),
+tracking, cancel, pickup request.
 
 ## Configuration
 
@@ -31,6 +32,12 @@ Speedy has one host; test accounts are separate users on it.
   becomes the key in `ValidationFailed::$errors`.
 - With `SPEEDY_CLIENT_ID` the sender is your contract client; otherwise the sender name and phone are sent.
 - `cities()` searches by name, or by post code when the query is digits. Speedy returns at most 10 matches.
+- `streets()` searches the site's streets by name (at most 10). Block, entrance, floor, apartment,
+  street id and quarter id go to Speedy as separate fields.
+- `labels()` prints every shipment in one request and one PDF, in A4 or A6.
+- `requestPickup()` books a visit for the listed shipments, or for all of the user's shipments when
+  the list is empty.
+- The whole country office list is loaded once (cached) and filtered by city locally.
 - Check the services your contract allows with `call('services', [])`.
 
 ## Test access

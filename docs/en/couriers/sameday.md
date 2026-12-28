@@ -9,8 +9,10 @@ auth, form encoded bodies.
 
 ## Capabilities
 
-Cities, offices (PUDO partner points), lockers (easybox), quote, create shipment, label PDF, tracking,
-cancel.
+Cities, offices (PUDO partner points), lockers (easybox), quote, create shipment, label PDF (A4 or A6),
+tracking, cancel.
+
+Not supported: streets (Sameday takes the address as text) and a separate pickup request.
 
 ## Configuration
 
@@ -31,7 +33,8 @@ SAMEDAY_PAPER_SIZE=A6          # A4 or A6
 - Offices and lockers both come from `ooh-locations`, filtered by city name or post code.
 - The service id is chosen by the receiver type: address, locker or PUDO point.
 - Sameday only lets the client pay over the API, so `Payer::Receiver` is not applied.
-- Creating a waybill (AWB) already books the collection from your pickup point.
+- Creating a waybill (AWB) already books the collection from your pickup point, so `requestPickup()`
+  throws `UnsupportedOperation` with that reason and `limits()->pickupWithShipment` is true.
 - The token is cached until it expires and renewed once after a 401.
 - The official [sameday-courier/php-sdk](https://github.com/sameday-courier/php-sdk) uses the same
   endpoints and is a fine alternative. This package uses its own thin client so every courier shares the

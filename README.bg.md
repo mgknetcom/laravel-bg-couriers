@@ -57,6 +57,7 @@ $pdf = $econt->label($shipment->trackingNumber)->contents;
 | Операция            | [Еконт](docs/bg/couriers/econt.md) | [Спиди](docs/bg/couriers/speedy.md) | [BOX NOW](docs/bg/couriers/boxnow.md) | [Sameday](docs/bg/couriers/sameday.md) |
 |---------------------|:--:|:--:|:--:|:--:|
 | Населени места      | да | да | не | да |
+| Улици               | да | да | не | не |
 | Офиси               | да | да | не | да |
 | Автомати            | да | да | да | да |
 | Цена                | да | да | не | да |
@@ -64,6 +65,7 @@ $pdf = $econt->label($shipment->trackingNumber)->contents;
 | Етикет PDF          | да | да | да | да |
 | Проследяване        | да | да | да | да |
 | Анулиране           | да | да | да | да |
+| Заявка за куриер    | да | да | не | с пратката |
 
 Драйверът за Спиди покрива и DPD България и Рапидо. Други куриери: вижте [Pigeon Express и останалите](docs/bg/couriers/others.md).
 

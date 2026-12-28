@@ -140,6 +140,11 @@ class EcontDriver extends AbstractDriver
         );
     }
 
+    protected function syncedLists(): array
+    {
+        return ['cities' => fn (): array => $this->allCities()] + parent::syncedLists();
+    }
+
     /** Streets and quarters of a city, from getStreets and getQuarters, cached per city. */
     public function streets(string $cityId, string $query = '', int $limit = 20): array
     {

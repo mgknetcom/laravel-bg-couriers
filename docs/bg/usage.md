@@ -52,22 +52,106 @@ $request = new ShipmentRequest(
 ## Операции
 
 ```php
+$courier->limits();                             // Limits: къде доставя, макс. тегло, брой и размер
 $courier->cities('Русе');                       // list<City>
+$courier->streets($cityId, 'Борисова');         // list<Street>, улици и квартали
 $courier->offices($cityId);                     // list<Office> от тип офис
 $courier->lockers($cityId);                     // list<Office> от тип автомат
 $courier->quote($request);                      // Quote: priceCents, currency, expectedDelivery
 $shipment = $courier->createShipment($request); // Shipment: trackingNumber, parcelIds, price, labelUrl
-$courier->label($shipment->trackingNumber);     // Label: contents (PDF), mimeType
+$courier->label($shipment->trackingNumber, PaperSize::A6); // Label: contents (PDF), mimeType
+$courier->labels(['1001', '1002'], PaperSize::A4);         // list<Label>
 $courier->track($shipment->trackingNumber);     // list<TrackingEvent>, най-старото първо
 $courier->cancel($shipment->trackingNumber);    // void, хвърля грешка, ако куриерът откаже
+$courier->requestPickup($pickupRequest);        // Pickup: id, trackingNumbers, from, until
 ```
 
 Всеки обект с данни е readonly клас и пази отговора на куриера в `$raw`, така че нищо не се губи, когато
 ви трябва поле, специфично за куриера.
 
-`TrackingEvent::$status` е едно от `created`, `in_transit`, `out_for_delivery`, `ready_for_pickup`,
-`delivered`, `failed_attempt`, `returned`, `cancelled`, `unknown`. Оригиналният код на куриера е в
-`TrackingEvent::$code`.
+`TrackingEvent::$status` е едно от `created`, `in_transit`, `at_office`, `out_for_delivery`,
+`delivered`, `failed_attempt`, `refused`, `returned`, `cancelled`, `unknown`. Оригиналният статус на
+куриера е в `TrackingEvent::$code` и `$description`.
+
+## Адреси и улици
+
+Подавайте подробностите за сградата като отделни полета. Куриерите с отделни полета (Спиди) ги получават
+така; останалите ги получават събрани като "бл. 5, вх. А, ет. 3, ап. 12".
+
+```php
+$street = $courier->streets($cityId, 'Борисова')[0];
+
+new Address(
+    cityName: 'Русе', postCode: '7000', cityId: $cityId,
+    street: $street->name, streetId: $street->id, streetNo: '10',
+    block: '5', entrance: 'А', floor: '3', apartment: '12', note: 'обадете се преди доставка',
+);
+```
+
+За квартал (`StreetType::Quarter`) ползвайте `quarter` и `quarterId` вместо `street` и `streetId`.
+
+## Пакети, наложен платеж и обявена стойност
+
+- `parcels` е списък: по един `Parcel` за всеки пакет, всеки със свое тегло и по желание размер.
+- `codAmountCents` е сумата на наложения платеж; `payer` казва кой плаща доставката (`Payer::Sender` или
+  `Payer::Receiver`).
+- `declaredValueCents` е обявената стойност (застраховка).
+- Еконт: задайте `ECONT_CD_AGREEMENT` с вашето споразумение за изплащане на наложен платеж.
+
+## Етикети
+
+`label()` връща един PDF. `labels()` връща етикетите на много пратки: Спиди ги печата в един PDF
+(`Label::covers()` казва кои пратки има в него), а другите куриери връщат по един PDF за пратка. Пакетът
+не слепва PDF файлове; направете го в приложението, ако ви трябва един файл (например с библиотека за
+PDF), и пазете файловете сами.
+
+## Заявка за куриер
+
+```php
+use Mgknetcom\BgCouriers\Data\PickupRequest;
+
+$pickup = $courier->requestPickup(new PickupRequest(
+    date: now()->addDay(),
+    readyFrom: '13:00',
+    readyUntil: '17:00',
+    trackingNumbers: [$shipment->trackingNumber],
+    parcels: 2,
+    weightKg: 3.5,
+    contact: Party::atAddress('Магазин ЕООД', '0888123456', $warehouseAddress),
+));
+```
+
+Еконт изисква `contact` с адрес. Sameday няма отделна заявка: създаването на товарителницата вече
+заявява взимането (`limits()->pickupWithShipment` е true, а `requestPickup()` обяснява това). Както
+`createShipment()`, заявката за куриер се праща веднъж и не се повтаря.
+
+## Ограничения
+
+```php
+$limits = BgCouriers::driver('boxnow')->limits();
+
+$limits->delivers(Destination::Address); // false: само автомати
+$limits->fits(new Parcel(5, 30, 40, 50)); // проверява тегло и размер
+$limits->flatPrice;                       // true: няма API за цена, цената се задава в приложението
+```
+
+## Свежи списъци
+
+`bg-couriers:sync` зарежда в кеша градовете, офисите и автоматите на всеки настроен куриер, така че
+клиентът не чака списък за цялата страна. Пускайте го от планировчика, по-често от
+`BG_COURIERS_CACHE_TTL`:
+
+```php
+// routes/console.php
+Schedule::command('bg-couriers:sync')->dailyAt('04:00');
+```
+
+`php artisan bg-couriers:sync econt speedy` обновява само изброените куриери.
+
+## Какво остава в приложението
+
+Екраните за поръчка, картите, правилата за безплатна доставка, смяната на статуса на поръчката и
+пазенето на PDF етикетите са решения на приложението, затова пакетът ги оставя на вас.
 
 `Office::$workingHours` е попълнено по възможност, с ключове от `mon` до `sun` и стойности като
 `09:00-18:00`.

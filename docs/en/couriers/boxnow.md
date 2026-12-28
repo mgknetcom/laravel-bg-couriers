@@ -10,8 +10,9 @@ Driver name: `boxnow`. Partner API v1 with OAuth2 client credentials. Lockers on
 
 Lockers, create shipment, label PDF, tracking, cancel.
 
-Not supported: cities, offices and quote. BOX NOW has no price API (prices are in your contract), so set
-a flat price in your app.
+Not supported: cities, streets, offices, quote and pickup requests. BOX NOW has no price API (prices are
+in your contract), so `quote()` throws `UnsupportedOperation` and `limits()->flatPrice` is true: set a
+flat price in your app.
 
 ## Limits
 

@@ -70,7 +70,8 @@ it('splits offices and APT lockers and caches per city', function () {
         ->and($lockers[0]->workingHours['sun'])->toBe('00:00-23:59');
 
     Http::assertSentCount(1);
-    Http::assertSent(fn (Request $r) => $r['siteId'] === 63427);
+    Http::assertSent(fn (Request $r) => $r['countryId'] === 100 && ! isset($r['siteId']));
+    expect(BgCouriers::driver('speedy')->offices('1'))->toBe([]);
 });
 
 it('calculates a price for office delivery with cash on delivery', function () {

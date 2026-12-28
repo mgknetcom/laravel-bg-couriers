@@ -4,6 +4,7 @@ namespace Mgknetcom\BgCouriers;
 
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\ServiceProvider;
+use Mgknetcom\BgCouriers\Console\SyncCommand;
 use Mgknetcom\BgCouriers\Contracts\Courier;
 
 class BgCouriersServiceProvider extends ServiceProvider
@@ -21,6 +22,8 @@ class BgCouriersServiceProvider extends ServiceProvider
     public function boot(): void
     {
         if ($this->app->runningInConsole()) {
+            $this->commands([SyncCommand::class]);
+
             $this->publishes([
                 __DIR__.'/../config/bg-couriers.php' => $this->app->configPath('bg-couriers.php'),
             ], 'bg-couriers-config');

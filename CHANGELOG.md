@@ -35,6 +35,9 @@ All notable changes to this package are listed here. The format follows
   36 x 45 x 60 cm, no price API.
 - `ECONT_CD_AGREEMENT`: your Econt cash on delivery pay-out agreement, sent as `cdPayOptionsTemplate`.
 - `UnsupportedOperation::for()` takes an optional reason.
+- `php artisan bg-couriers:sync {driver?*}` reloads cities, offices and lockers into the cache; meant
+  for the scheduler. Drivers implement `Contracts\SyncsLists`.
+- Speedy loads the whole country office list once and filters it by city locally, like Econt.
 - Fake courier: `withStreets()`, `withLimits()`, `requestPickup()` and `assertPickupRequested()`.
 - Safe retry rule: only reads are retried. Create shipment and cancel are sent once; when they time
   out or get a 5xx, `CourierUnavailable::$outcomeUnknown` is true because the courier may have done the

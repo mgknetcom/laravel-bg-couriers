@@ -347,17 +347,13 @@ class SpeedyDriver extends AbstractDriver
      */
     private function officesOfType(OfficeType $type, ?string $cityId): array
     {
-        $all = $this->remember('offices:'.($cityId ?? 'all'), function () use ($cityId): array {
-            $payload = ['countryId' => $this->countryId()];
+        // Without a siteId Speedy returns every office of the country: load it once, filter locally.
+        $all = $this->remember('offices:all', fn (): array => array_map(
+            $this->mapOffice(...),
+            self::rows($this->call('location/office', ['countryId' => $this->countryId()], $this->listTimeout())['offices'] ?? []),
+        ));
 
-            if ($cityId !== null) {
-                $payload['siteId'] = (int) $cityId;
-            }
-
-            return array_map($this->mapOffice(...), self::rows($this->call('location/office', $payload, $this->listTimeout())['offices'] ?? []));
-        });
-
-        return array_values(array_filter($all, fn (Office $office): bool => $office->type === $type));
+        return array_values(array_filter($all, fn (Office $office): bool => $office->type === $type && ($cityId === null || $office->cityId === $cityId)));
     }
 
     /**

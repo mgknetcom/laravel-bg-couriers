@@ -8,7 +8,8 @@ Driver name: `econt`. JSON API at `ee.econt.com/services`, demo at `demo.econt.c
 
 ## Capabilities
 
-Cities, offices, lockers (Econtomat), quote, create shipment, label PDF, tracking, cancel.
+Cities, streets and quarters, offices, lockers (Econtomat), quote, create shipment, label PDF,
+tracking, cancel, pickup request (needs a contact with an address).
 
 ## Configuration
 
@@ -17,6 +18,7 @@ ECONT_SANDBOX=true                 # true = demo.econt.com
 ECONT_USERNAME=
 ECONT_PASSWORD=
 ECONT_SENDER_PAYMENT_METHOD=cash   # or "credit" with a contract
+ECONT_CD_AGREEMENT=                # your cash on delivery pay-out agreement, if any
 ```
 
 ## Notes
@@ -26,6 +28,8 @@ ECONT_SENDER_PAYMENT_METHOD=cash   # or "credit" with a contract
 - The whole country list of cities and offices is loaded once and cached; `cities()` and `offices()`
   filter it locally. The first call can take a while, so `BG_COURIERS_LIST_TIMEOUT` applies to it.
 - Lockers are offices with `isAPS = true`.
+- `streets()` loads all streets and quarters of a city once (cached) and filters them locally.
+- Econt's address has one free text field (`other`) for block, entrance, floor, apartment and note.
 - `quote()` uses the same label request as `createShipment()` in `calculate` mode, so the price matches
   the one on the waybill.
 - The label is the `pdfURL` from the shipment status.

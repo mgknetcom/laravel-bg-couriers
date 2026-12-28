@@ -51,22 +51,106 @@ $request = new ShipmentRequest(
 ## Operations
 
 ```php
+$courier->limits();                             // Limits: destinations, max weight, parcels and size
 $courier->cities('Русе');                       // list<City>
+$courier->streets($cityId, 'Борисова');         // list<Street>, streets and quarters
 $courier->offices($cityId);                     // list<Office> of type office
 $courier->lockers($cityId);                     // list<Office> of type locker
 $courier->quote($request);                      // Quote: priceCents, currency, expectedDelivery
 $shipment = $courier->createShipment($request); // Shipment: trackingNumber, parcelIds, price, labelUrl
-$courier->label($shipment->trackingNumber);     // Label: contents (PDF bytes), mimeType
+$courier->label($shipment->trackingNumber, PaperSize::A6); // Label: contents (PDF bytes), mimeType
+$courier->labels(['1001', '1002'], PaperSize::A4);         // list<Label>
 $courier->track($shipment->trackingNumber);     // list<TrackingEvent>, oldest first
 $courier->cancel($shipment->trackingNumber);    // void, throws if the courier refuses
+$courier->requestPickup($pickupRequest);        // Pickup: id, trackingNumbers, from, until
 ```
 
 Every data object is a readonly class and keeps the courier answer in `$raw`, so nothing is lost when
 you need a courier specific field.
 
-`TrackingEvent::$status` is one of `created`, `in_transit`, `out_for_delivery`, `ready_for_pickup`,
-`delivered`, `failed_attempt`, `returned`, `cancelled`, `unknown`. The original courier code is kept in
-`TrackingEvent::$code`.
+`TrackingEvent::$status` is one of `created`, `in_transit`, `at_office`, `out_for_delivery`,
+`delivered`, `failed_attempt`, `refused`, `returned`, `cancelled`, `unknown`. The original courier
+status is kept in `TrackingEvent::$code` and `$description`.
+
+## Addresses and streets
+
+Give the building details as separate fields. Couriers with separate fields (Speedy) get them as they
+are; the others get them joined as "бл. 5, вх. А, ет. 3, ап. 12".
+
+```php
+$street = $courier->streets($cityId, 'Борисова')[0];
+
+new Address(
+    cityName: 'Русе', postCode: '7000', cityId: $cityId,
+    street: $street->name, streetId: $street->id, streetNo: '10',
+    block: '5', entrance: 'А', floor: '3', apartment: '12', note: 'call before delivery',
+);
+```
+
+For a quarter (`StreetType::Quarter`) use `quarter` and `quarterId` instead of `street` and `streetId`.
+
+## Parcels, cash on delivery and declared value
+
+- `parcels` is a list: one `Parcel` per box, each with its own weight and optional size.
+- `codAmountCents` is the cash on delivery amount; `payer` says who pays the delivery (`Payer::Sender`
+  or `Payer::Receiver`).
+- `declaredValueCents` is the declared value (insurance).
+- Econt: set `ECONT_CD_AGREEMENT` to your cash on delivery pay-out agreement.
+
+## Labels
+
+`label()` returns one PDF. `labels()` returns the labels of many shipments: Speedy prints them all in
+one PDF (check `Label::covers()` to see which shipments it holds), the other couriers return one PDF per
+shipment. The package does not merge PDFs; do that in your app if you need one file (for example with
+a PDF library), and store the files yourself.
+
+## Pickup requests
+
+```php
+use Mgknetcom\BgCouriers\Data\PickupRequest;
+
+$pickup = $courier->requestPickup(new PickupRequest(
+    date: now()->addDay(),
+    readyFrom: '13:00',
+    readyUntil: '17:00',
+    trackingNumbers: [$shipment->trackingNumber],
+    parcels: 2,
+    weightKg: 3.5,
+    contact: Party::atAddress('Shop Ltd', '0888123456', $warehouseAddress),
+));
+```
+
+Econt needs the `contact` with an address. Sameday has no separate request: creating the AWB already
+books the collection (`limits()->pickupWithShipment` is true and `requestPickup()` explains this).
+Like `createShipment()`, a pickup request is sent once and never retried.
+
+## Limits
+
+```php
+$limits = BgCouriers::driver('boxnow')->limits();
+
+$limits->delivers(Destination::Address); // false: lockers only
+$limits->fits(new Parcel(5, 30, 40, 50)); // checks weight and size
+$limits->flatPrice;                       // true: no price API, set the price in your app
+```
+
+## Keeping lists fresh
+
+`bg-couriers:sync` loads cities, offices and lockers of every configured courier into the cache, so a
+customer never waits for a whole-country list. Run it from the scheduler, more often than
+`BG_COURIERS_CACHE_TTL`:
+
+```php
+// routes/console.php
+Schedule::command('bg-couriers:sync')->dailyAt('04:00');
+```
+
+`php artisan bg-couriers:sync econt speedy` syncs only the named couriers.
+
+## What stays in your app
+
+Checkout screens, maps, free shipping rules, order status changes and storing label PDFs are app
+decisions, so the package leaves them to you.
 
 `Office::$workingHours` is best effort, keyed `mon` to `sun` with values like `09:00-18:00`.
 

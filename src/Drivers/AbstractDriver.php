@@ -10,6 +10,7 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Mgknetcom\BgCouriers\Contracts\Courier;
+use Mgknetcom\BgCouriers\Contracts\SyncsLists;
 use Mgknetcom\BgCouriers\Data\Label;
 use Mgknetcom\BgCouriers\Data\Limits;
 use Mgknetcom\BgCouriers\Data\Pickup;
@@ -27,10 +28,13 @@ use Mgknetcom\BgCouriers\Exceptions\MissingConfiguration;
 use Mgknetcom\BgCouriers\Exceptions\UnsupportedOperation;
 use Throwable;
 
-abstract class AbstractDriver implements Courier
+abstract class AbstractDriver implements Courier, SyncsLists
 {
     /** True while a non idempotent operation runs, see withoutRetries(). */
     private bool $writing = false;
+
+    /** @var array<string, true>|null cache keys already reloaded by the running sync() */
+    private ?array $refreshed = null;
 
     /**
      * @param  array<string, mixed>  $config  bg-couriers.couriers.{name}
@@ -111,6 +115,37 @@ abstract class AbstractDriver implements Courier
     public function requestPickup(PickupRequest $request): Pickup
     {
         throw UnsupportedOperation::for($this->name(), Capability::Pickup);
+    }
+
+    public function sync(): array
+    {
+        $this->refreshed = [];
+
+        try {
+            return array_map(fn (Closure $load): int => count($load()), $this->syncedLists());
+        } finally {
+            $this->refreshed = null;
+        }
+    }
+
+    /**
+     * Lists that sync() reloads. Drivers add their own, such as a whole-country city list.
+     *
+     * @return array<string, Closure(): array<mixed>>
+     */
+    protected function syncedLists(): array
+    {
+        $lists = [];
+
+        if ($this->supports(Capability::Offices)) {
+            $lists['offices'] = fn (): array => $this->offices();
+        }
+
+        if ($this->supports(Capability::Lockers)) {
+            $lists['lockers'] = fn (): array => $this->lockers();
+        }
+
+        return $lists;
     }
 
     /** The paper size asked for, or the driver's configured default. */
@@ -223,14 +258,21 @@ abstract class AbstractDriver implements Courier
             return $callback();
         }
 
-        $store = $this->cacheStore();
+        $store = $this->cache->store($this->cacheStore());
         $prefix = is_string($cache['prefix'] ?? null) ? $cache['prefix'] : 'bg-couriers';
+        $key = $prefix.':'.$this->name().':'.$key;
+        $ttl = self::int($cache['ttl'] ?? null, 86400);
 
-        return $this->cache->store($store)->remember(
-            $prefix.':'.$this->name().':'.$key,
-            self::int($cache['ttl'] ?? null, 86400),
-            $callback,
-        );
+        // During sync() every list is loaded fresh once, even when it is still cached.
+        if ($this->refreshed !== null && ! isset($this->refreshed[$key])) {
+            $this->refreshed[$key] = true;
+            $value = $callback();
+            $store->put($key, $value, $ttl);
+
+            return $value;
+        }
+
+        return $store->remember($key, $ttl, $callback);
     }
 
     protected function config(string $key, mixed $default = null): mixed
