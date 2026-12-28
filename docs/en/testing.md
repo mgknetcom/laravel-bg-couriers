@@ -88,7 +88,7 @@ composer test:record
 `checks` runs Composer validate, Pint, Larastan, the docs check (links and no long dash), every test
 except the `live` group on PHP 8.3 to 8.5 with Laravel 12 and 13 at the lowest and the newest allowed
 dependencies, the `live` group as a replay, and a coverage report (uploaded as the `coverage`
-artifact; the job fails below 85%).
+artifact; the job fails below 90%).
 
 The `live` workflow records against the demos and uploads the new fixtures as the `recorded-fixtures`
 artifact; nothing is committed for you. Tests that will one day need real courier keys belong in the

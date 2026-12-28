@@ -70,6 +70,8 @@ All notable changes to this package are listed here. The format follows
 - An answer that is not JSON (a maintenance or proxy page) is now `CourierUnavailable` instead of
   being read as empty data. Field names in `ValidationFailed::$errors` are redacted too.
 - Evropat reports an HTTP error without an error code instead of an empty answer.
+- Laravel 12 support starts at 12.24, the oldest Laravel 12 release the test suite runs on with
+  current PHPUnit; it is tested at the lowest and the newest allowed versions.
 - The opt-in `integration` group (`BG_COURIERS_ECONT_DEMO=1`) is replaced by the `live` group above.
 - Breaking (beta): `TrackingStatus::ReadyForPickup` is now `AtOffice` (`at_office`), and there is a
   new `Refused` status. `Address::$details` is replaced by the structured fields above and `note`.

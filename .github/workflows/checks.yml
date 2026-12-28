@@ -49,7 +49,7 @@ jobs:
         stability: [prefer-lowest, prefer-stable]
         include:
           - laravel: '12'
-            framework: '^12.0'
+            framework: '^12.24'
             testbench: '^10.0'
             pest: '^4.0'
           - laravel: '13'
@@ -113,7 +113,7 @@ jobs:
       - run: composer update --prefer-dist --no-interaction --no-progress
 
       - name: Tests with coverage
-        run: vendor/bin/pest --coverage --min=85 --coverage-clover=build/coverage.xml
+        run: vendor/bin/pest --coverage --min=90 --coverage-clover=build/coverage.xml
 
       - uses: actions/upload-artifact@v4
         if: always()
