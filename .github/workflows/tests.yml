@@ -17,7 +17,7 @@ permissions:
 jobs:
   tests:
     name: PHP ${{ matrix.php }} / Laravel ${{ matrix.laravel }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -42,6 +42,11 @@ jobs:
           extensions: mbstring, intl, json
           coverage: none
 
+      - name: Check the PHP version
+        run: |
+          php -v
+          php -r 'exit(str_starts_with(PHP_VERSION, "${{ matrix.php }}.") ? 0 : 1);'
+
       - name: Allow Laravel 12 releases flagged by Packagist advisories
         if: matrix.laravel == '12'
         run: composer config audit.block-insecure false
@@ -56,7 +61,7 @@ jobs:
 
   static:
     name: Pint and Larastan
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
 
@@ -76,7 +81,7 @@ jobs:
   econt-demo:
     name: Econt demo (manual)
     if: github.event_name == 'workflow_dispatch' && inputs.econt_demo
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
 
