@@ -91,7 +91,8 @@ it('estimates the cost of a locker shipment', function () {
     ]));
 
     expect($quote->priceCents)->toBe(490)
-        ->and($quote->serviceCode)->toBe('15');
+        ->and($quote->serviceCode)->toBe('15')
+        ->and($quote->hasBreakdown())->toBeFalse();
 
     Http::assertSent(fn (Request $r) => $r->url() === SAMEDAY.'awb/estimate-cost'
         && $r->isForm()
