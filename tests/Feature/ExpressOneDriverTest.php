@@ -140,13 +140,26 @@ it('quotes by destination city, weight, cash on delivery and insurance', functio
 
     $quote = BgCouriers::driver('expressone')->quote(exoRequest());
 
-    expect($quote->priceCents)->toBe(432)->and($quote->currency)->toBe('EUR');
+    expect($quote->priceCents)->toBe(432)->and($quote->currency)->toBe('EUR')
+        ->and($quote->delivery?->amountCents)->toBe(350)
+        ->and($quote->delivery?->vatPercent)->toBeNull()
+        ->and($quote->insuranceFee?->amountCents)->toBe(10)
+        ->and($quote->vatCents)->toBe(72)
+        ->and($quote->codFee)->toBeNull();
 
     Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/calculate-bol')
         && $r['RECEIVER_CITY_ID'] === 68134
         && $r['WEIGHT'] == 3.5
         && $r['COD'] == 25.5
         && $r['INSURANCE'] == 20);
+});
+
+it('leaves the parts null when the calculation does not list them', function () {
+    exoFake([EXO.'calculate-bol' => Http::response(['status' => 0, 'message' => '', 'data' => ['TOTAL' => '4.32']])]);
+
+    $quote = BgCouriers::driver('expressone')->quote(exoRequest());
+
+    expect($quote->priceCents)->toBe(432)->and($quote->hasBreakdown())->toBeFalse();
 });
 
 it('finds the city of an office for a quote', function () {

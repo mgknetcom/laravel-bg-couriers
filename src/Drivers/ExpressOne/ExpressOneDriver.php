@@ -14,6 +14,7 @@ use Mgknetcom\BgCouriers\Data\Office;
 use Mgknetcom\BgCouriers\Data\Party;
 use Mgknetcom\BgCouriers\Data\Pickup;
 use Mgknetcom\BgCouriers\Data\PickupRequest;
+use Mgknetcom\BgCouriers\Data\PriceLine;
 use Mgknetcom\BgCouriers\Data\Quote;
 use Mgknetcom\BgCouriers\Data\Shipment;
 use Mgknetcom\BgCouriers\Data\ShipmentRequest;
@@ -125,7 +126,23 @@ class ExpressOneDriver extends AbstractDriver
             currency: $this->currency(),
             serviceCode: $request->serviceCode,
             raw: $data,
+            delivery: self::amount($data, 'TAX_SERVICE'),
+            insuranceFee: self::amount($data, 'TAX_INSURANCE'),
+            vatCents: self::amount($data, 'TAX_VAT')?->amountCents,
         );
+    }
+
+    /**
+     * An amount of the calculate-bol answer. The answer has no cash on delivery fee, so that part
+     * stays null.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private static function amount(array $data, string $key): ?PriceLine
+    {
+        $amount = self::float($data[$key] ?? null);
+
+        return $amount === null ? null : new PriceLine(Money::toCents($amount));
     }
 
     public function createShipment(ShipmentRequest $request): Shipment
