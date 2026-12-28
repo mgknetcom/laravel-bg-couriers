@@ -9,7 +9,7 @@ use Mgknetcom\BgCouriers\Enums\Payer;
 use Mgknetcom\BgCouriers\Tests\TestCase;
 
 uses(TestCase::class)->in('Unit', 'Feature');
-uses(TestCase::class)->group('integration')->in('Integration');
+uses(TestCase::class)->group('live')->in('Live');
 
 /**
  * Raw fixture text, e.g. fixtureText('econt/cities.json').

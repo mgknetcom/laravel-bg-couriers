@@ -6,8 +6,8 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
-      econt_demo:
-        description: Also run the integration tests against the public Econt demo
+      record:
+        description: Call the public courier demos and record new fixtures (uploaded as an artifact)
         type: boolean
         default: false
 
@@ -78,9 +78,9 @@ jobs:
       - name: Larastan
         run: vendor/bin/phpstan analyse --memory-limit=1G --no-progress
 
-  econt-demo:
-    name: Econt demo (manual)
-    if: github.event_name == 'workflow_dispatch' && inputs.econt_demo
+  record:
+    name: Record from courier demos (manual)
+    if: github.event_name == 'workflow_dispatch' && inputs.record
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -92,7 +92,17 @@ jobs:
 
       - run: composer update --prefer-dist --no-interaction --no-progress
 
-      - name: Integration tests against demo.econt.com
+      - name: Live tests against the demos, recording the answers
         env:
-          BG_COURIERS_ECONT_DEMO: '1'
-        run: vendor/bin/pest --group=integration
+          BG_COURIERS_RECORD: '1'
+        run: vendor/bin/pest --group=live
+
+      - name: Changed fixtures
+        if: always()
+        run: git status --short tests/Fixtures
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recorded-fixtures
+          path: tests/Fixtures/*/live/

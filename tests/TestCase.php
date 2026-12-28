@@ -12,7 +12,7 @@ abstract class TestCase extends Orchestra
     {
         parent::setUp();
 
-        // No test may reach a real courier unless it opts in (see tests/Integration).
+        // No test may reach a real courier unless it opts in (see tests/Live).
         Http::preventStrayRequests();
     }
 

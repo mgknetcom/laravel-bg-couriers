@@ -50,8 +50,15 @@ All notable changes to this package are listed here. The format follows
   work. `withoutRetries()` gives the same behaviour to raw write calls.
 - `BG_COURIERS_LIST_TIMEOUT` (default 120 seconds) for whole-country lists such as all Econt cities.
 
+- Recorded live tests (`tests/Live`, group `live`) for the public Econt demo: lists, streets and
+  quarters, office and door quotes, create, label, tracking and delete, a two parcel door shipment
+  with a courier request, field errors and a wrong password. They replay the recorded answers by
+  default; `BG_COURIERS_RECORD=1` (or `composer test:record`) calls the demo and records again, with
+  personal data removed. A manual `record` input in the GitHub workflow uploads new recordings.
+
 ### Changed
 
+- The opt-in `integration` group (`BG_COURIERS_ECONT_DEMO=1`) is replaced by the `live` group above.
 - Breaking (beta): `TrackingStatus::ReadyForPickup` is now `AtOffice` (`at_office`), and there is a
   new `Refused` status. `Address::$details` is replaced by the structured fields above and `note`.
   `Courier` has new methods (`limits`, `streets`, `labels`, `requestPickup`) and `label()` takes an
