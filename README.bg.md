@@ -13,7 +13,7 @@
 
 ## Инсталиране
 
-Изисква PHP от 8.3 до 8.5 и Laravel 12 (12.24 или по-нов) или 13.
+Изисква PHP от 8.3 до 8.5 и Laravel 12 (12.25 или по-нов) или 13.
 
 ```bash
 composer require mgknetcom/laravel-bg-couriers

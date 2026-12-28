@@ -49,7 +49,7 @@ jobs:
         stability: [prefer-lowest, prefer-stable]
         include:
           - laravel: '12'
-            framework: '^12.24'
+            framework: '^12.25'
             testbench: '^10.6'
             pest: '^4.0'
           - laravel: '13'

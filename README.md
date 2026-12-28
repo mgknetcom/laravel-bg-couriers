@@ -13,7 +13,7 @@ shipment, download the label, track it and cancel it, with the same code for eve
 
 ## Install
 
-Requires PHP 8.3 to 8.5 and Laravel 12 (12.24 or newer) or 13.
+Requires PHP 8.3 to 8.5 and Laravel 12 (12.25 or newer) or 13.
 
 ```bash
 composer require mgknetcom/laravel-bg-couriers
