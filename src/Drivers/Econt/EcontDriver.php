@@ -192,12 +192,12 @@ class EcontDriver extends AbstractDriver
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
      */
-    public function call(string $method, array $payload = []): array
+    public function call(string $method, array $payload = [], ?int $timeout = null): array
     {
         $response = $this->send(fn (PendingRequest $http): Response => $http
             ->withBasicAuth($this->requireConfig('username'), $this->requireConfig('password'))
             ->asJson()
-            ->post(ltrim($method, '/'), $payload === [] ? (object) [] : $payload));
+            ->post(ltrim($method, '/'), $payload === [] ? (object) [] : $payload), $timeout);
 
         return $this->handle($response);
     }
@@ -291,7 +291,7 @@ class EcontDriver extends AbstractDriver
     private function allCities(): array
     {
         return $this->remember('cities:BGR', function (): array {
-            $data = $this->call('Nomenclatures/NomenclaturesService.getCities.json', ['countryCode' => 'BGR']);
+            $data = $this->call('Nomenclatures/NomenclaturesService.getCities.json', ['countryCode' => 'BGR'], $this->listTimeout());
 
             return array_map(function (array $row): City {
                 unset($row['servingOffices']);
@@ -316,7 +316,7 @@ class EcontDriver extends AbstractDriver
     private function allOffices(): array
     {
         return $this->remember('offices:BGR', function (): array {
-            $data = $this->call('Nomenclatures/NomenclaturesService.getOffices.json', ['countryCode' => 'BGR']);
+            $data = $this->call('Nomenclatures/NomenclaturesService.getOffices.json', ['countryCode' => 'BGR'], $this->listTimeout());
 
             return array_map($this->mapOffice(...), self::rows($data['offices'] ?? []));
         });

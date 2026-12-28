@@ -93,6 +93,7 @@ SAMEDAY_PUDO_SERVICE_ID=           # PUDO point
 
 # Shared
 BG_COURIERS_TIMEOUT=20
+BG_COURIERS_LIST_TIMEOUT=120         # whole-country lists (Econt cities and offices)
 BG_COURIERS_RETRIES=2              # only network errors and 5xx are retried
 BG_COURIERS_CACHE_TTL=86400        # offices, lockers and city lists
 BG_COURIERS_CACHE_STORE=           # null = default cache store

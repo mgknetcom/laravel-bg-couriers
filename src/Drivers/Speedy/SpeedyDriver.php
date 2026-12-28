@@ -215,11 +215,11 @@ class SpeedyDriver extends AbstractDriver
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
      */
-    public function call(string $path, array $payload = []): array
+    public function call(string $path, array $payload = [], ?int $timeout = null): array
     {
         $response = $this->send(fn (PendingRequest $http): Response => $http
             ->asJson()
-            ->post(ltrim($path, '/'), $this->auth() + $payload));
+            ->post(ltrim($path, '/'), $this->auth() + $payload), $timeout);
 
         return $this->handle($response);
     }
@@ -294,7 +294,7 @@ class SpeedyDriver extends AbstractDriver
                 $payload['siteId'] = (int) $cityId;
             }
 
-            return array_map($this->mapOffice(...), self::rows($this->call('location/office', $payload)['offices'] ?? []));
+            return array_map($this->mapOffice(...), self::rows($this->call('location/office', $payload, $this->listTimeout())['offices'] ?? []));
         });
 
         return array_values(array_filter($all, fn (Office $office): bool => $office->type === $type));

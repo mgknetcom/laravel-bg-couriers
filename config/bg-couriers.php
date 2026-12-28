@@ -26,6 +26,8 @@ return [
 
     'http' => [
         'timeout' => (int) env('BG_COURIERS_TIMEOUT', 20),
+        // Whole-country lists (all Econt cities, all offices) are large and slow.
+        'list_timeout' => (int) env('BG_COURIERS_LIST_TIMEOUT', 120),
         'connect_timeout' => (int) env('BG_COURIERS_CONNECT_TIMEOUT', 5),
         'retries' => (int) env('BG_COURIERS_RETRIES', 2),
         'retry_sleep' => (int) env('BG_COURIERS_RETRY_SLEEP', 300),

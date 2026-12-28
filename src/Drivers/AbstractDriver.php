@@ -111,10 +111,12 @@ abstract class AbstractDriver implements Courier
      *
      * @param  Closure(PendingRequest): Response  $call
      */
-    protected function send(Closure $call): Response
+    protected function send(Closure $call, ?int $timeout = null): Response
     {
         try {
-            return $call($this->request());
+            $request = $this->request();
+
+            return $call($timeout !== null ? $request->timeout($timeout) : $request);
         } catch (ConnectionException) {
             throw new CourierUnavailable($this->name(), 'Could not connect to the courier API.');
         }
@@ -221,6 +223,14 @@ abstract class AbstractDriver implements Courier
         }
 
         return is_scalar($value) ? trim((string) $value) : null;
+    }
+
+    /** Timeout for large, slow list calls such as all cities or all offices. */
+    protected function listTimeout(): int
+    {
+        $http = (array) ($this->settings['http'] ?? []);
+
+        return self::int($http['list_timeout'] ?? null, 120);
     }
 
     protected static function int(mixed $value, int $default = 0): int
