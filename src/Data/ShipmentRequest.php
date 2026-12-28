@@ -36,6 +36,10 @@ final readonly class ShipmentRequest
             throw new InvalidArgumentException('A shipment needs at least one parcel.');
         }
 
+        if (! array_is_list($parcels) || array_filter($parcels, fn (mixed $parcel): bool => ! $parcel instanceof Parcel) !== []) {
+            throw new InvalidArgumentException('Parcels must be a list of Parcel objects.');
+        }
+
         if ($codAmountCents !== null && $codAmountCents < 0) {
             throw new InvalidArgumentException('Cash on delivery cannot be negative.');
         }

@@ -3,6 +3,8 @@ includes:
 
 parameters:
     level: max
+    # Public data objects check their input at runtime too, so docblock types are not taken as proven.
+    treatPhpDocTypesAsCertain: false
     paths:
         - src
     tmpDir: build/phpstan

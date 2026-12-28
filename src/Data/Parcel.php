@@ -18,8 +18,14 @@ final readonly class Parcel
         public ?int $lengthCm = null,
         public ?string $reference = null,
     ) {
-        if ($weightKg <= 0) {
+        if (! is_finite($weightKg) || $weightKg <= 0) {
             throw new InvalidArgumentException('Parcel weight must be greater than zero.');
+        }
+
+        foreach (['width' => $widthCm, 'height' => $heightCm, 'length' => $lengthCm] as $side => $cm) {
+            if ($cm !== null && $cm <= 0) {
+                throw new InvalidArgumentException("Parcel {$side} must be greater than zero.");
+            }
         }
     }
 }

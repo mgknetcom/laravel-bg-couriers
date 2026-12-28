@@ -37,6 +37,14 @@ final readonly class PickupRequest
         if ($readyFrom >= $readyUntil) {
             throw new InvalidArgumentException('The pickup window must end after it starts.');
         }
+
+        if ($parcels !== null && $parcels < 1) {
+            throw new InvalidArgumentException('A pickup needs at least one parcel.');
+        }
+
+        if ($weightKg !== null && (! is_finite($weightKg) || $weightKg <= 0)) {
+            throw new InvalidArgumentException('Pickup weight must be greater than zero.');
+        }
     }
 
     public function from(): string

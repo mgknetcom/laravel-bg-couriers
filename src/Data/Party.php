@@ -22,6 +22,10 @@ final readonly class Party
         public OfficeType $officeType = OfficeType::Office,
         public ?string $companyName = null,
     ) {
+        if (trim($name) === '' || trim($phone) === '') {
+            throw new InvalidArgumentException('A party needs a name and a phone number.');
+        }
+
         if ($address === null && ($officeId === null || $officeId === '')) {
             throw new InvalidArgumentException('A party needs an address or an officeId.');
         }

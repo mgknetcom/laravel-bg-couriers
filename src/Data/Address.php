@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Mgknetcom\BgCouriers\Data;
 
+use InvalidArgumentException;
+
 /**
  * A street address. Ids (cityId, streetId, quarterId) are the courier's own ids, from cities() and
  * streets() of the same courier; couriers with a street list deliver more reliably with them.
@@ -26,7 +28,11 @@ final readonly class Address
         public ?string $quarterId = null,
         public ?string $region = null,
         public string $countryCode = 'BG',
-    ) {}
+    ) {
+        if (trim($cityName) === '') {
+            throw new InvalidArgumentException('An address needs a city name.');
+        }
+    }
 
     /** The whole address after the city, e.g. "Център ул. Борисова 10 бл. 5, вх. А". */
     public function line(): string
