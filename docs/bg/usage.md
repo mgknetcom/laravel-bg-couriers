@@ -105,7 +105,7 @@ BgCouriers::driver('sameday')->get('api/client/services');
 |------------------------|------|
 | `AuthenticationFailed` | грешни данни за вход, изтекъл или спрян профил |
 | `ValidationFailed`     | куриерът отказва данните; `$errors` съдържа съобщенията по полета |
-| `CourierUnavailable`   | изтекло време, мрежова грешка или 5xx след повторенията |
+| `CourierUnavailable`   | изтекло време, мрежова грешка или 5xx след повторенията; `$outcomeUnknown` е true за запис, който може да е минал |
 | `UnsupportedOperation` | куриерът не поддържа операцията |
 | `MissingConfiguration` | липсва нужна настройка |
 

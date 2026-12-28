@@ -21,6 +21,9 @@ All notable changes to this package are listed here. The format follows
 - Sameday driver on the Bulgarian hosts, built from the endpoints of the official SDK.
 - Cache for offices, lockers and city lists with a configurable TTL.
 - In-memory fake courier with assertions for application tests.
+- Safe retry rule: only reads are retried. Create shipment and cancel are sent once; when they time
+  out or get a 5xx, `CourierUnavailable::$outcomeUnknown` is true because the courier may have done the
+  work. `withoutRetries()` gives the same behaviour to raw write calls.
 - `BG_COURIERS_LIST_TIMEOUT` (default 120 seconds) for whole-country lists such as all Econt cities.
 
 ### Changed

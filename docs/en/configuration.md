@@ -36,8 +36,19 @@ BG_COURIERS_CACHE_TTL=86400      # seconds; offices, lockers and city lists
 
 ## Retries
 
-Only network errors and HTTP 5xx answers are retried, and only up to `BG_COURIERS_RETRIES` times.
-Courier business errors (bad data, wrong login) are never retried. Sandbox and live hosts are chosen
+Only reads (cities, offices, quotes, labels, tracking) are retried, only after a network error or an
+HTTP 5xx answer, and only up to `BG_COURIERS_RETRIES` times. Courier business errors (bad data, wrong
+login) are never retried.
+
+Writes (create shipment, cancel, pickup request) are sent once. If a write times out or gets a 5xx, the
+courier may still have done it, and a second try could create a second waybill. Such a failure throws
+`CourierUnavailable` with `$outcomeUnknown = true`; check at the courier (or track by your reference)
+before you send it again. Wrap your own raw write calls the same way:
+
+```php
+$speedy->withoutRetries(fn ($speedy) => $speedy->call('pickup', [...]));
+```
+ Sandbox and live hosts are chosen
 with the `*_SANDBOX` key of each courier.
 
 ## Cache

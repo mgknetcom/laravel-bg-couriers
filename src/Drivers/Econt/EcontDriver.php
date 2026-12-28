@@ -110,10 +110,11 @@ class EcontDriver extends AbstractDriver
 
     public function createShipment(ShipmentRequest $request): Shipment
     {
-        $data = $this->call('Shipments/LabelService.createLabel.json', [
-            'label' => $this->buildLabel($request),
+        $label = $this->buildLabel($request);
+        $data = $this->withoutRetries(fn (): array => $this->call('Shipments/LabelService.createLabel.json', [
+            'label' => $label,
             'mode' => 'create',
-        ]);
+        ]));
 
         $label = self::assoc($data['label'] ?? []);
         $number = self::str($label['shipmentNumber'] ?? null);
@@ -169,9 +170,9 @@ class EcontDriver extends AbstractDriver
 
     public function cancel(string $trackingNumber): void
     {
-        $data = $this->call('Shipments/LabelService.deleteLabels.json', [
+        $data = $this->withoutRetries(fn (): array => $this->call('Shipments/LabelService.deleteLabels.json', [
             'shipmentNumbers' => [$trackingNumber],
-        ]);
+        ]));
 
         foreach (self::rows($data['results'] ?? []) as $result) {
             $error = self::assoc($result['error'] ?? null);
@@ -211,8 +212,8 @@ class EcontDriver extends AbstractDriver
             return $json;
         }
 
-        if ($response->status() !== self::ERROR_STATUS && $response->serverError() && ! isset($json['type'])) {
-            throw new CourierUnavailable($this->name(), 'Econt answered with HTTP '.$response->status().'.', $response->status());
+        if ($response->status() !== self::ERROR_STATUS && ! isset($json['type'])) {
+            $this->throwForTransport($response, authStatuses: false);
         }
 
         $messages = $this->messages($json);

@@ -126,7 +126,7 @@ class SamedayDriver extends AbstractDriver
     public function createShipment(ShipmentRequest $request): Shipment
     {
         $body = $this->awb($request);
-        $data = $this->post('api/awb', $body);
+        $data = $this->withoutRetries(fn (): array => $this->post('api/awb', $body));
         $number = self::str($data['awbNumber'] ?? null);
 
         if ($number === null) {
@@ -182,7 +182,7 @@ class SamedayDriver extends AbstractDriver
 
     public function cancel(string $trackingNumber): void
     {
-        $this->handle($this->authorized(fn (PendingRequest $http): Response => $http->delete('api/awb/'.rawurlencode($trackingNumber))));
+        $this->withoutRetries(fn (): array => $this->handle($this->authorized(fn (PendingRequest $http): Response => $http->delete('api/awb/'.rawurlencode($trackingNumber)))));
     }
 
     /**

@@ -2,5 +2,22 @@
 
 namespace Mgknetcom\BgCouriers\Exceptions;
 
-/** Network error, timeout or a 5xx answer. Safe to retry later. */
-class CourierUnavailable extends CourierException {}
+use Throwable;
+
+/**
+ * Timeout, network error or 5xx. When $outcomeUnknown is true the failed request changed data
+ * (for example created a shipment) and the courier may have done it anyway.
+ */
+class CourierUnavailable extends CourierException
+{
+    public function __construct(
+        string $courier,
+        string $message,
+        ?int $status = null,
+        ?string $courierCode = null,
+        ?Throwable $previous = null,
+        public readonly bool $outcomeUnknown = false,
+    ) {
+        parent::__construct($courier, $message, $status, $courierCode, $previous);
+    }
+}

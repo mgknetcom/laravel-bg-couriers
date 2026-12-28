@@ -103,7 +103,7 @@ All exceptions extend `Mgknetcom\BgCouriers\Exceptions\CourierException` and car
 |------------------------|------|
 | `AuthenticationFailed` | wrong credentials, expired or disabled account |
 | `ValidationFailed`     | the courier rejected the data; `$errors` holds field messages |
-| `CourierUnavailable`   | timeout, network error or 5xx after retries |
+| `CourierUnavailable`   | timeout, network error or 5xx after retries; `$outcomeUnknown` is true for a write that may have gone through |
 | `UnsupportedOperation` | the courier cannot do this operation |
 | `MissingConfiguration` | a needed config value is empty |
 

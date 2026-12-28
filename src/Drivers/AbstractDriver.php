@@ -24,6 +24,9 @@ use Throwable;
 
 abstract class AbstractDriver implements Courier
 {
+    /** True while a non idempotent operation runs, see withoutRetries(). */
+    private bool $writing = false;
+
     /**
      * @param  array<string, mixed>  $config  bg-couriers.couriers.{name}
      * @param  array<string, mixed>  $settings  the whole bg-couriers config
@@ -84,6 +87,31 @@ abstract class AbstractDriver implements Courier
         throw UnsupportedOperation::for($this->name(), Capability::Cancel);
     }
 
+    /**
+     * Runs an operation that changes data at the courier (create, cancel, pickup) without retries.
+     *
+     * Safe retry rule: only reads are retried. A write that timed out or got a 5xx may still have
+     * been done by the courier, so sending it again could create a second waybill. Such failures
+     * throw CourierUnavailable with $outcomeUnknown = true, and the app decides what to do.
+     * Wrap raw write calls (call(), post()) in this method as well.
+     *
+     * @template T
+     *
+     * @param  Closure(static): T  $operation
+     * @return T
+     */
+    public function withoutRetries(Closure $operation): mixed
+    {
+        $previous = $this->writing;
+        $this->writing = true;
+
+        try {
+            return $operation($this);
+        } finally {
+            $this->writing = $previous;
+        }
+    }
+
     protected function request(): PendingRequest
     {
         $http = (array) ($this->settings['http'] ?? []);
@@ -92,7 +120,7 @@ abstract class AbstractDriver implements Courier
             ->timeout(self::int($http['timeout'] ?? null, 20))
             ->connectTimeout(self::int($http['connect_timeout'] ?? null, 5))
             ->retry(
-                max(1, 1 + self::int($http['retries'] ?? null, 2)),
+                $this->writing ? 1 : max(1, 1 + self::int($http['retries'] ?? null, 2)),
                 self::int($http['retry_sleep'] ?? null, 300),
                 fn (Throwable $e): bool => $e instanceof ConnectionException
                     || ($e instanceof RequestException && $this->shouldRetry($e->response)),
@@ -120,7 +148,13 @@ abstract class AbstractDriver implements Courier
 
             return $call($timeout !== null ? $request->timeout($timeout) : $request);
         } catch (ConnectionException) {
-            throw new CourierUnavailable($this->name(), 'Could not connect to the courier API.');
+            throw new CourierUnavailable(
+                $this->name(),
+                $this->writing
+                    ? 'No answer from the courier API. The operation may have been done; check before sending it again.'
+                    : 'Could not connect to the courier API.',
+                outcomeUnknown: $this->writing,
+            );
         }
     }
 
@@ -258,7 +292,12 @@ abstract class AbstractDriver implements Courier
     protected function throwForTransport(Response $response, bool $authStatuses = true): void
     {
         if ($response->serverError()) {
-            throw new CourierUnavailable($this->name(), 'The courier answered with HTTP '.$response->status().'.', $response->status());
+            throw new CourierUnavailable(
+                $this->name(),
+                'The courier answered with HTTP '.$response->status().'.',
+                $response->status(),
+                outcomeUnknown: $this->writing,
+            );
         }
 
         if ($authStatuses && in_array($response->status(), [401, 403], true)) {

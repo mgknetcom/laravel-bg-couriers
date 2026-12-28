@@ -108,7 +108,8 @@ class BoxNowDriver extends AbstractDriver
             ], $request->parcels, array_keys($request->parcels)),
         ];
 
-        $data = $this->post('api/v1/delivery-requests', self::assoc(array_replace_recursive($payload, $request->options)));
+        $payload = self::assoc(array_replace_recursive($payload, $request->options));
+        $data = $this->withoutRetries(fn (): array => $this->post('api/v1/delivery-requests', $payload));
 
         $parcelIds = self::pluck($data['parcels'] ?? [], 'id');
 
@@ -159,7 +160,7 @@ class BoxNowDriver extends AbstractDriver
 
     public function cancel(string $trackingNumber): void
     {
-        $this->post('api/v1/parcels/'.rawurlencode($trackingNumber).':cancel');
+        $this->withoutRetries(fn (): array => $this->post('api/v1/parcels/'.rawurlencode($trackingNumber).':cancel'));
     }
 
     /**

@@ -142,7 +142,8 @@ class SpeedyDriver extends AbstractDriver
             'ref1' => $request->reference,
         ]);
 
-        $data = $this->call('shipment', self::assoc(array_replace_recursive($payload, $request->options)));
+        $payload = self::assoc(array_replace_recursive($payload, $request->options));
+        $data = $this->withoutRetries(fn (): array => $this->call('shipment', $payload));
         $id = self::str($data['id'] ?? null);
 
         if ($id === null) {
@@ -200,10 +201,10 @@ class SpeedyDriver extends AbstractDriver
 
     public function cancel(string $trackingNumber): void
     {
-        $this->call('shipment/cancel', [
+        $this->withoutRetries(fn (): array => $this->call('shipment/cancel', [
             'shipmentId' => $trackingNumber,
             'comment' => 'Cancelled by the sender.',
-        ]);
+        ]));
     }
 
     /**
