@@ -258,6 +258,10 @@ class EvropatDriver extends AbstractDriver
         $json = self::assoc($this->decode($response));
         $code = self::str($json['error'] ?? null);
 
+        if ($code === null && ! $response->successful()) {
+            throw new ValidationFailed($this->name(), 'Evropat rejected the request (HTTP '.$response->status().').', status: $response->status());
+        }
+
         if ($code === null) {
             return $json['response'] ?? null;
         }
