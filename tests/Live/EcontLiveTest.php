@@ -106,7 +106,11 @@ it('quotes office and door deliveries, with two parcels and the receiver paying'
 
     expect($office->priceCents)->toBeGreaterThan(0)
         ->and($office->currency)->toBe('EUR')
-        ->and($door->priceCents)->toBeGreaterThan($office->priceCents);
+        ->and($door->priceCents)->toBeGreaterThan($office->priceCents)
+        ->and($office->delivery?->amountCents)->toBeGreaterThan(0)
+        ->and($office->codFee?->amountCents)->toBeGreaterThan(0)
+        ->and($office->insuranceFee?->amountCents)->toBeGreaterThan(0)
+        ->and($door->codFee)->not->toBeNull();
 });
 
 it('creates, labels, tracks and deletes an office to office shipment', function () {

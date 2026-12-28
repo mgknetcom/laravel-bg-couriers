@@ -101,7 +101,12 @@ it('calculates a price in cents', function () {
         ->and($quote->currency)->toBe('EUR')
         ->and($quote->courier)->toBe('econt')
         ->and($quote->expectedDelivery)->toMatch('/^\d{4}-\d\d-\d\d$/')
-        ->and($quote->raw['services'])->toHaveCount(3);
+        ->and($quote->raw['services'])->toHaveCount(3)
+        ->and($quote->delivery?->amountCents)->toBe(378)
+        ->and($quote->delivery?->vatPercent)->toBeNull()
+        ->and($quote->insuranceFee?->amountCents)->toBe(4)
+        ->and($quote->codFee?->amountCents)->toBe(39)
+        ->and($quote->vatCents)->toBeNull();
 
     Http::assertSent(function (Request $r) {
         $label = $r['label'];
@@ -121,6 +126,33 @@ it('calculates a price in cents', function () {
             && $label['paymentSenderMethod'] === 'cash'
             && $label['orderNumber'] === 'ORDER-1';
     });
+});
+
+it('sums service lines of one type and leaves missing parts null', function () {
+    $answer = fixtureJson('econt/calculate.json');
+    $answer['label']['totalPrice'] = 6.0;
+    $answer['label']['services'] = [
+        ['type' => 'C', 'price' => 3.0, 'currency' => 'EUR'],
+        ['type' => 'C', 'price' => 2.5, 'currency' => 'EUR'],
+        ['type' => 'CD', 'price' => 0.5, 'currency' => 'BGN'],
+        ['type' => 'DC', 'price' => 0.5],
+    ];
+    Http::fake([ECONT.'*' => Http::response($answer)]);
+
+    $quote = BgCouriers::driver('econt')->quote(officeToOfficeRequest());
+
+    expect($quote->delivery?->amountCents)->toBe(550)
+        ->and($quote->codFee)->toBeNull()
+        ->and($quote->insuranceFee)->toBeNull()
+        ->and($quote->hasBreakdown())->toBeTrue();
+});
+
+it('has no breakdown when the answer lists no services', function () {
+    $answer = fixtureJson('econt/calculate.json');
+    unset($answer['label']['services']);
+    Http::fake([ECONT.'*' => Http::response($answer)]);
+
+    expect(BgCouriers::driver('econt')->quote(officeToOfficeRequest())->hasBreakdown())->toBeFalse();
 });
 
 it('sends a door address and lets the receiver pay', function () {

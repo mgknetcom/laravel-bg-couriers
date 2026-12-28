@@ -14,6 +14,7 @@ use Mgknetcom\BgCouriers\Data\Office;
 use Mgknetcom\BgCouriers\Data\Party;
 use Mgknetcom\BgCouriers\Data\Pickup;
 use Mgknetcom\BgCouriers\Data\PickupRequest;
+use Mgknetcom\BgCouriers\Data\PriceLine;
 use Mgknetcom\BgCouriers\Data\Quote;
 use Mgknetcom\BgCouriers\Data\Shipment;
 use Mgknetcom\BgCouriers\Data\ShipmentRequest;
@@ -431,15 +432,41 @@ class EcontDriver extends AbstractDriver
     private function mapQuote(array $label, ?string $serviceCode): Quote
     {
         $expected = $this->time($label['expectedDeliveryDate'] ?? null);
+        $currency = self::str($label['currency'] ?? null) ?? $this->currency();
+        $services = self::rows($label['services'] ?? []);
 
         return new Quote(
             courier: $this->name(),
             priceCents: Money::toCents(self::float($label['totalPrice'] ?? null)),
-            currency: self::str($label['currency'] ?? null) ?? $this->currency(),
+            currency: $currency,
             serviceCode: $serviceCode,
             expectedDelivery: $expected?->toDateString(),
             raw: $label,
+            delivery: $this->servicePrice($services, 'C', $currency),
+            codFee: $this->servicePrice($services, 'CD', $currency),
+            insuranceFee: $this->servicePrice($services, 'OC', $currency),
         );
+    }
+
+    /**
+     * The sum of the label's service lines of one type: C is the courier service, CD the cash on
+     * delivery fee and OC the declared value. Null when there is no such line in the quote currency.
+     *
+     * @param  list<array<string, mixed>>  $services
+     */
+    private function servicePrice(array $services, string $type, string $currency): ?PriceLine
+    {
+        $cents = null;
+
+        foreach ($services as $service) {
+            $lineCurrency = self::str($service['currency'] ?? null) ?? $currency;
+
+            if (self::str($service['type'] ?? null) === $type && strcasecmp($lineCurrency, $currency) === 0) {
+                $cents = ($cents ?? 0) + Money::toCents(self::float($service['price'] ?? null));
+            }
+        }
+
+        return $cents === null ? null : new PriceLine($cents);
     }
 
     /**
