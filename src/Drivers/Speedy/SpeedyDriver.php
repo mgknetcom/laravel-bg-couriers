@@ -15,6 +15,7 @@ use Mgknetcom\BgCouriers\Data\Parcel;
 use Mgknetcom\BgCouriers\Data\Party;
 use Mgknetcom\BgCouriers\Data\Pickup;
 use Mgknetcom\BgCouriers\Data\PickupRequest;
+use Mgknetcom\BgCouriers\Data\PriceLine;
 use Mgknetcom\BgCouriers\Data\Quote;
 use Mgknetcom\BgCouriers\Data\Shipment;
 use Mgknetcom\BgCouriers\Data\ShipmentRequest;
@@ -409,7 +410,32 @@ class SpeedyDriver extends AbstractDriver
             serviceCode: $serviceCode,
             expectedDelivery: $deadline !== null ? CarbonImmutable::parse($deadline)->toDateString() : null,
             raw: $row,
+            delivery: $this->priceDetail($price, 'net'),
+            codFee: $this->priceDetail($price, 'codPremium'),
+            insuranceFee: $this->priceDetail($price, 'insurancePremium'),
+            vatCents: isset($price['vat']) ? Money::toCents(self::float($price['vat'])) : null,
         );
+    }
+
+    /**
+     * One amount of ShipmentPrice.details. Speedy gives these amounts before VAT, with the VAT rate as
+     * a fraction (0.2 for 20%); the rate is returned in percent so the line can be compared with the
+     * total. "net" is the base price of the service before discounts and surcharges.
+     *
+     * @param  array<string, mixed>  $price
+     */
+    private function priceDetail(array $price, string $key): ?PriceLine
+    {
+        $detail = self::assoc(self::assoc($price['details'] ?? [])[$key] ?? null);
+        $amount = self::float($detail['amount'] ?? null);
+
+        if ($amount === null) {
+            return null;
+        }
+
+        $vat = self::float($detail['vatPercent'] ?? null);
+
+        return new PriceLine(Money::toCents($amount), $vat !== null ? round($vat * 100, 4) : null);
     }
 
     /**

@@ -82,7 +82,15 @@ it('calculates a price for office delivery with cash on delivery', function () {
     expect($quote->priceCents)->toBe(552)
         ->and($quote->currency)->toBe('EUR')
         ->and($quote->serviceCode)->toBe('505')
-        ->and($quote->expectedDelivery)->toBe('2026-12-30');
+        ->and($quote->expectedDelivery)->toBe('2026-12-30')
+        ->and($quote->delivery?->amountCents)->toBe(400)
+        ->and($quote->delivery?->vatPercent)->toBe(20.0)
+        ->and($quote->delivery?->withVatCents())->toBe(480)
+        ->and($quote->codFee?->amountCents)->toBe(50)
+        ->and($quote->codFee?->withVatCents())->toBe(60)
+        ->and($quote->insuranceFee?->amountCents)->toBe(10)
+        ->and($quote->insuranceFee?->withVatCents())->toBe(12)
+        ->and($quote->vatCents)->toBe(92);
 
     Http::assertSent(fn (Request $r) => sentWithCredentials($r)
         && $r['sender'] === ['dropoffOfficeId' => 700]
@@ -92,6 +100,37 @@ it('calculates a price for office delivery with cash on delivery', function () {
         && $r['service']['additionalServices']['declaredValue'] === ['amount' => 25.5]
         && $r['content'] === ['parcelsCount' => 1, 'totalWeight' => 1.5]
         && $r['payment'] === ['courierServicePayer' => 'RECIPIENT']);
+});
+
+it('keeps a zero VAT rate and leaves parts without details null', function () {
+    $answer = fixtureJson('speedy/calculate.json');
+    $answer['calculations'][0]['price']['details'] = [
+        'net' => ['amount' => 4.6, 'vatPercent' => 0.0],
+        'codPremium' => ['vatPercent' => 0.2],
+    ];
+    $answer['calculations'][0]['price']['vat'] = 0;
+    Http::fake([SPEEDY.'calculate' => Http::response($answer)]);
+
+    $quote = BgCouriers::driver('speedy')->quote(officeToOfficeRequest('700', '7015'));
+
+    expect($quote->delivery?->amountCents)->toBe(460)
+        ->and($quote->delivery?->vatPercent)->toBe(0.0)
+        ->and($quote->delivery?->withVatCents())->toBe(460)
+        ->and($quote->codFee)->toBeNull()
+        ->and($quote->insuranceFee)->toBeNull()
+        ->and($quote->vatCents)->toBe(0);
+});
+
+it('has no VAT rate on a detail without one and no VAT without the field', function () {
+    $answer = fixtureJson('speedy/calculate.json');
+    $answer['calculations'][0]['price']['details'] = ['net' => ['amount' => 4.6]];
+    unset($answer['calculations'][0]['price']['vat']);
+    Http::fake([SPEEDY.'calculate' => Http::response($answer)]);
+
+    $quote = BgCouriers::driver('speedy')->quote(officeToOfficeRequest('700', '7015'));
+
+    expect($quote->delivery?->vatPercent)->toBeNull()
+        ->and($quote->vatCents)->toBeNull();
 });
 
 it('uses the address location for door delivery quotes', function () {
@@ -123,7 +162,9 @@ it('creates a shipment to an address', function () {
 
     expect($shipment->trackingNumber)->toBe('61234567890')
         ->and($shipment->parcelIds)->toBe(['61234567890'])
-        ->and($shipment->price?->priceCents)->toBe(552);
+        ->and($shipment->price?->priceCents)->toBe(552)
+        ->and($shipment->price?->vatCents)->toBe(92)
+        ->and($shipment->price?->delivery?->amountCents)->toBe(400);
 
     Http::assertSent(function (Request $r) {
         return sentWithCredentials($r)
